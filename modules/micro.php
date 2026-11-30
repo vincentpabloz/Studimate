@@ -5,6 +5,7 @@ require '../config/db.php';
 require '../includes/content_helpers.php';
 require '../includes/micro_helpers.php';
 require_once '../includes/admin_helpers.php';
+require_once '../includes/page_layout.php';
 require_once '../config/env.php';
 $uid=(int)$_SESSION['user_id'];$base='../';
 
@@ -26,7 +27,7 @@ if($requestedId){
 }
 $lesson_id=$lesson?(int)$lesson['id']:0;
 
-$error='';$notice='';
+$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){
     $error='Your session expired. Reload the page and try again.';
@@ -35,7 +36,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }else{
     $force=!empty($_POST['force_regenerate']);
     if(!$force&&microLoad($pdo,$lesson)!==null){
-      $notice='Showing the saved microlearning units. No AI request was needed.';logActivity($pdo,$uid,'microlearning','cache');
+      logActivity($pdo,$uid,'microlearning','cache');
+      header('Location: micro.php?lesson_id='.$lesson_id.'&open=1');
+      exit;
     }elseif(!$AI_KEY){
       $error='AI is not configured. Add GEMINI_API_KEY to the .env file.';
     }else{
@@ -52,8 +55,6 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       }
     }
   }
-}elseif(isset($_GET['generated'])){
-  $notice='Microlearning units generated and saved to this lesson.';
 }
 
 $units=$lesson?microLoad($pdo,$lesson):null;
@@ -75,6 +76,7 @@ if($units){
     'units'=>$clientUnits,
     'progress'=>(object)$progress,
     'start'=>$start,
+    'autoOpen'=>isset($_GET['generated'])||isset($_GET['open']),
   ],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);
   $extraJs=<<<'JS'
 (function(){
@@ -82,13 +84,29 @@ var node=document.getElementById('microData');if(!node)return;
 var D=JSON.parse(node.textContent);
 var units=D.units,progress=D.progress||{},idx=D.start||0,session={};
 var elUnit=document.getElementById('mUnit'),elFill=document.getElementById('mFill'),elCount=document.getElementById('mCount'),elDone=document.getElementById('mDone'),btnPrev=document.getElementById('mPrev'),btnNext=document.getElementById('mNext');
+var modal=document.getElementById('microModal'),modalCount=document.getElementById('mModalCount'),modalFill=document.getElementById('mModalFill'),lastFocusedElement=null,previousBodyOverflow='';
 function h(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;}
 function doneCount(){return Object.keys(progress).length;}
 function correctCount(){var c=0;for(var k in progress){if(progress[k].correct)c++;}return c;}
+function openMicroModal(){
+  if(!modal||modal.classList.contains('open'))return;
+  lastFocusedElement=document.activeElement;
+  previousBodyOverflow=document.body.style.overflow;
+  modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
+  var closeButton=document.getElementById('mClose');if(closeButton)closeButton.focus();
+}
+function closeMicroModal(){
+  if(!modal)return;
+  modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.body.style.overflow=previousBodyOverflow;
+  if(lastFocusedElement&&typeof lastFocusedElement.focus==='function')lastFocusedElement.focus();
+}
+window.openMicroModal=openMicroModal;
 function updateBar(){
   var total=units.length;
   elFill.style.width=Math.round(doneCount()/total*100)+'%';
   elDone.textContent=doneCount()+' of '+total+' checked';
+  modalCount.textContent=idx>=total?'Complete':'Unit '+(idx+1)+' of '+total;
+  modalFill.style.width=Math.round(Math.min(idx+1,total)/total*100)+'%';
 }
 function paintResult(btns,choice,answer){
   for(var i=0;i<btns.length;i++){
@@ -178,7 +196,21 @@ function renderFinish(){
 }
 btnPrev.addEventListener('click',function(){if(idx>0){idx--;render();}});
 btnNext.addEventListener('click',function(){if(idx<units.length){idx++;render();}});
+document.getElementById('openMicroModal').addEventListener('click',openMicroModal);
+document.getElementById('mClose').addEventListener('click',closeMicroModal);
+modal.addEventListener('click',function(event){if(event.target===modal)closeMicroModal();});
+modal.addEventListener('keydown',function(event){
+  if(event.key==='Escape'){event.preventDefault();closeMicroModal();return;}
+  if(event.key==='Tab'){
+    var focusable=[].slice.call(modal.querySelectorAll('button:not([disabled]),a[href],[tabindex="0"]')).filter(function(element){return element.offsetParent!==null;});
+    if(!focusable.length){event.preventDefault();return;}
+    var first=focusable[0],last=focusable[focusable.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  }
+});
 render();
+if(D.autoOpen)openMicroModal();
 })();
 JS;
 }
@@ -188,66 +220,114 @@ $topbarTitle='Microlearning';
 include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
-
-<div class="page-body">
-
-  <div class="card mb-4">
-    <div class="card-header"><h3>Microlearning</h3></div>
+<?php ob_start();?>
+  <div class="micro-page-heading">
+    <h1>Microlearning</h1>
+    <?php if($lesson):?>
+    <p><?=htmlspecialchars($lesson['title'])?> · <?=htmlspecialchars($lesson['subject_name'])?> · <?=count($units??[])?> short units</p>
+    <?php endif;?>
+  </div>
+<?php $microBanner=ob_get_clean();ob_start();?>
+  <div class="card mb-4 micro-control-card">
     <div class="card-body">
       <p class="text-sm text-muted" style="margin:0 0 14px">Study a lesson in short units of about two minutes each. Every unit ends with a quick check question.</p>
       <?php if(!$lessonList):?>
       <p class="text-sm text-muted">Add a lesson first, then come back to study it in short units.</p>
       <?php else:?>
-      <label for="lessonSelect" class="text-sm" style="display:block;margin-bottom:6px">Lesson</label>
-      <select id="lessonSelect" class="form-control" onchange="window.location.href='micro.php?lesson_id='+encodeURIComponent(this.value)">
-        <?php $currentSubject='';foreach($lessonList as $option):?>
-        <?php if($currentSubject!==$option['subject_name']):?>
-        <?php if($currentSubject!=='')echo '</optgroup>'; $currentSubject=$option['subject_name'];?>
-        <optgroup label="<?=htmlspecialchars($currentSubject)?>">
+      <div class="micro-control-row">
+        <div class="micro-lesson-field">
+          <label for="lessonSelect" class="text-sm">Lesson</label>
+          <select id="lessonSelect" class="form-control micro-lesson-select" onchange="window.location.href='micro.php?lesson_id='+encodeURIComponent(this.value)">
+            <?php $currentSubject='';foreach($lessonList as $option):?>
+            <?php if($currentSubject!==$option['subject_name']):?>
+            <?php if($currentSubject!=='')echo '</optgroup>'; $currentSubject=$option['subject_name'];?>
+            <optgroup label="<?=htmlspecialchars($currentSubject)?>">
+            <?php endif;?>
+              <option value="<?=(int)$option['id']?>" <?=(int)$option['id']===$lesson_id?'selected':''?>><?=htmlspecialchars($option['title'])?></option>
+            <?php endforeach;if($currentSubject!=='')echo '</optgroup>';?>
+          </select>
+        </div>
+        <?php if($lesson):?>
+        <form method="POST" class="micro-action-form">
+          <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+          <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
+          <button type="submit" class="btn btn-primary micro-action-button"><i class="fas fa-bolt"></i> <?=$units?'Open saved units':'Generate microlearning units'?></button>
+          <?php if($units):?>
+          <label class="text-sm micro-fresh-label"><input type="checkbox" name="force_regenerate" value="1"> Generate a fresh version (resets unit progress)</label>
+          <?php endif;?>
+        </form>
         <?php endif;?>
-          <option value="<?=(int)$option['id']?>" <?=(int)$option['id']===$lesson_id?'selected':''?>><?=htmlspecialchars($option['title'])?></option>
-        <?php endforeach;if($currentSubject!=='')echo '</optgroup>';?>
-      </select>
-      <?php if($lesson):?>
-      <form method="POST" style="margin-top:16px">
-        <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
-        <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
-        <button type="submit" class="btn btn-primary" style="width:auto"><i class="fas fa-bolt"></i> <?=$units?'Open saved units':'Generate microlearning units'?></button>
-        <?php if($units):?>
-        <label class="text-sm" style="display:inline-block;margin-left:10px"><input type="checkbox" name="force_regenerate" value="1"> Generate a fresh version (resets unit progress)</label>
-        <?php endif;?>
-      </form>
-      <?php endif;?>
+      </div>
       <?php endif;?>
     </div>
   </div>
-
+<?php
+$microControls=ob_get_clean();
+$microProgressContent='';
+if($units){
+  ob_start();
+  ?>
+  <div class="card micro-progress-card">
+    <div class="card-body">
+      <div class="quiz-prog-bar"><div class="quiz-prog-fill" id="mFill" style="width:0%"></div></div>
+      <div class="quiz-meta-row"><span id="mCount"></span><span id="mDone"></span></div>
+    </div>
+  </div>
+  <?php
+  $microProgressContent=ob_get_clean();
+}
+ob_start();
+?>
   <?php if($error):?><div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> <?=htmlspecialchars($error)?></div><?php endif;?>
-  <?php if($notice):?><div class="alert alert-success"><i class="fas fa-check-circle"></i> <?=htmlspecialchars($notice)?></div><?php endif;?>
 
   <?php if($lesson&&!$units&&!$error):?>
   <div class="card"><div class="card-body"><div class="empty-state"><i class="fas fa-bolt"></i><h4>No units yet</h4><p>Generate short units for this lesson. They are saved, so the AI is only used the first time.</p></div></div></div>
   <?php endif;?>
 
   <?php if($units):?>
-  <div class="quiz-wrap">
-    <div style="margin-bottom:12px">
-      <div style="font-size:1rem;font-weight:700;color:var(--text-dark)"><?=htmlspecialchars($lesson['title'])?></div>
-      <div style="font-size:0.78rem;color:var(--text-light)"><?=htmlspecialchars($lesson['subject_name'])?> · <?=count($units)?> short units</div>
-    </div>
-    <div class="card"><div class="card-body" id="microApp">
-      <div class="quiz-prog-bar"><div class="quiz-prog-fill" id="mFill" style="width:0%"></div></div>
-      <div class="quiz-meta-row"><span id="mCount"></span><span id="mDone"></span></div>
-      <div id="mUnit"></div>
-      <div style="display:flex;justify-content:space-between;margin-top:20px">
-        <button type="button" class="btn btn-outline btn-pill btn-sm" id="mPrev" style="width:auto"><i class="fas fa-arrow-left"></i> Previous</button>
-        <button type="button" class="btn btn-primary btn-pill btn-sm" id="mNext" style="width:auto">Next</button>
+    <div class="card micro-launch-card">
+      <div class="card-body">
+        <div class="empty-state">
+          <i class="fas fa-bolt"></i>
+          <h4>Microlearning units are ready</h4>
+          <p><?=count($units)?> short units are available for this lesson.</p>
+          <button type="button" class="btn btn-primary btn-pill" id="openMicroModal"><i class="fas fa-play" aria-hidden="true"></i> Open microlearning</button>
+        </div>
       </div>
-    </div></div>
   </div>
+    <div class="modal-overlay study-modal-overlay micro-modal-overlay" id="microModal" aria-hidden="true">
+      <section class="modal-box study-modal micro-modal" role="dialog" aria-modal="true" aria-labelledby="microModalTitle" aria-describedby="microModalSubtitle" tabindex="-1">
+        <header class="modal-header study-modal-header">
+          <div class="study-heading">
+            <h2 id="microModalTitle">Microlearning</h2>
+            <p id="microModalSubtitle"><?=htmlspecialchars($lesson['title'],ENT_QUOTES,'UTF-8')?></p>
+          </div>
+          <div class="study-header-actions">
+            <span class="study-progress-pill" id="mModalCount"></span>
+            <button type="button" class="modal-close study-close" id="mClose" aria-label="Close microlearning dialog">
+              <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="study-progress-track" aria-hidden="true"><span id="mModalFill"></span></div>
+        </header>
+        <div class="modal-body study-modal-body" id="microApp">
+          <div id="mUnit"></div>
+        </div>
+        <footer class="modal-footer study-modal-footer">
+          <button type="button" class="btn btn-outline btn-pill" id="mPrev"><i class="fas fa-arrow-left" aria-hidden="true"></i> Previous</button>
+          <button type="button" class="btn btn-primary btn-pill" id="mNext">Next</button>
+        </footer>
+      </section>
+    </div>
   <script type="application/json" id="microData"><?=$microData?></script>
   <?php endif;?>
-
-</div>
-
+<?php
+$microMainContent=ob_get_clean();
+renderModulePageLayout([
+  'banner'=>$microBanner,
+  'controls'=>$microControls,
+  'left'=>$microProgressContent,
+  'content'=>$microMainContent,
+],'microlearning-page');
+?>
 <?php include '../includes/footer.php';?>

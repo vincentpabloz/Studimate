@@ -7,6 +7,7 @@ if (!isset($_SESSION['user_id'])) {
 require '../config/db.php';
 require '../includes/study_helpers.php';
 require '../includes/quiz_retake.php';
+require_once '../includes/page_layout.php';
 
 $uid = (int)$_SESSION['user_id'];
 $lessonId = (int)($_GET['lesson_id'] ?? 0);
@@ -58,30 +59,35 @@ $base = '../';
 include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
-
-<div class="page-body">
+<?php ob_start();?>
   <a href="lessons.php?subject_id=<?=(int)$lesson['subject_id']?>" style="display:inline-flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:600;color:var(--text-mid);margin-bottom:14px;text-decoration:none">
     <i class="fas fa-chevron-left"></i> <?=htmlspecialchars($lesson['subject_name'])?>
   </a>
-
   <?php if(isset($_GET['saved'])):?>
   <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i>Saved to <?=htmlspecialchars($lesson['subject_name'])?>. You can open it here anytime.</div>
   <?php endif;?>
-
+<?php $studyToolbar=ob_get_clean();ob_start();?>
   <div class="card mb-4">
     <div class="card-body">
       <div style="font-size:0.76rem;color:var(--text-light);margin-bottom:4px"><?=htmlspecialchars($lesson['subject_name'])?></div>
-      <h2 style="font-size:1.15rem;margin:0;color:var(--text-dark)"><?=htmlspecialchars($lesson['title'])?></h2>
-      <div class="study-output-tabs" role="tablist" aria-label="Lesson study materials" style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:14px;margin-top:16px">
-        <?php foreach ($tabs as $key => $label): ?>
-        <button type="button" id="study-tab-<?=$key?>" class="btn btn-outline btn-pill btn-sm" role="tab" aria-controls="study-panel-<?=$key?>" aria-selected="<?=$activeTab === $key ? 'true' : 'false'?>" onclick="showStudyTab('<?=$key?>')" style="width:auto">
-          <?=htmlspecialchars($label)?>
+      <h2 style="font-size:1.6rem;font-weight:800;letter-spacing:-.03em;margin:0;color:var(--text-dark)"><?=htmlspecialchars($lesson['title'])?></h2>
+      <p class="study-page-instruction">Pick how you want to study this lesson.</p>
+      <div class="study-output-tabs" role="tablist" aria-label="Lesson study materials">
+        <?php
+          $tabIcons=['file'=>'fa-file-alt','explanation'=>'fa-align-left','quiz'=>'fa-check-circle','flashcard'=>'fa-clone'];
+          $tabDescriptions=['file'=>'Read your original notes','explanation'=>'Quick key points','quiz'=>'Test what you know','flashcard'=>'Flip and remember'];
+          foreach ($tabs as $key => $label):
+        ?>
+        <button type="button" id="study-tab-<?=$key?>" class="btn btn-outline btn-pill btn-sm study-output-tab" role="tab" aria-controls="study-panel-<?=$key?>" aria-selected="<?=$activeTab === $key ? 'true' : 'false'?>" onclick="showStudyTab('<?=$key?>')">
+          <i class="fas <?=$tabIcons[$key]?>" aria-hidden="true"></i>
+          <span class="study-output-tab-title"><?=htmlspecialchars($label)?></span>
+          <span class="study-output-tab-description"><?=$tabDescriptions[$key]?></span>
         </button>
         <?php endforeach; ?>
       </div>
     </div>
   </div>
-
+<?php $studyBanner=ob_get_clean();ob_start();?>
   <section id="study-panel-file" role="tabpanel" aria-labelledby="study-tab-file" style="<?=$activeTab === 'file' ? '' : 'display:none'?>">
     <?php if ($document): ?>
     <div class="card">
@@ -116,9 +122,24 @@ include '../includes/sidebar.php';
     <?php elseif (!$quizQuestions): ?>
     <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> The saved quiz format could not be read.</div>
     <?php else: ?>
-    <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('quiz')">
-      <i class="fas fa-play" aria-hidden="true"></i> Open quiz (<?=count($quizQuestions)?> questions)
-    </button>
+    <div class="card study-launch-card">
+      <div class="card-body">
+        <div class="study-launch-icon"><i class="fas fa-check-circle" aria-hidden="true"></i></div>
+        <h3>Ready to test yourself?</h3>
+        <p>Answering questions helps you remember what you studied. Take your time.</p>
+        <div class="study-launch-meta">
+          <span><?=count($quizQuestions)?> questions</span>
+          <?php if(empty($quizStatus['attempts'])):?>
+          <span>Not attempted yet</span>
+          <?php else:?>
+          <span>Last score: <?=(int)$quizStatus['latest']['score']?>/<?=(int)$quizStatus['latest']['total']?></span>
+          <?php endif;?>
+        </div>
+        <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('quiz')">
+          <i class="fas fa-play" aria-hidden="true"></i> Start quiz
+        </button>
+      </div>
+    </div>
     <?php endif; ?>
   </section>
 
@@ -128,12 +149,32 @@ include '../includes/sidebar.php';
     <?php elseif (!$flashcards): ?>
     <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> The saved flashcards format could not be read.</div>
     <?php else: ?>
-    <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('flashcard')">
-      <i class="fas fa-clone" aria-hidden="true"></i> Open flashcards (<?=count($flashcards)?> cards)
-    </button>
+    <div class="card study-launch-card">
+      <div class="card-body">
+        <div class="study-launch-icon"><i class="fas fa-clone" aria-hidden="true"></i></div>
+        <h3>Ready to review?</h3>
+        <p>Flip through each card to recall key ideas, then reveal the answer to check yourself.</p>
+        <div class="study-launch-meta">
+          <span><?=count($flashcards)?> cards</span>
+          <span>Flip to reveal</span>
+        </div>
+        <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('flashcard')">
+          <i class="fas fa-clone" aria-hidden="true"></i> Start flashcards
+        </button>
+      </div>
+    </div>
     <?php endif; ?>
   </section>
-</div>
+<?php
+$studyContent=ob_get_clean();
+  $studyTip='<div class="card study-tip-card"><div class="card-body"><div class="study-tip-heading">STUDY TIP</div><p>Read the summary first, then take the quiz. Use flashcards afterwards for the questions you missed.</p></div></div>';
+renderModulePageLayout([
+  'toolbar'=>$studyToolbar,
+  'banner'=>$studyBanner,
+    'left'=>$studyContent,
+    'content'=>$studyTip,
+],'study-page' . ($activeTab === 'explanation' ? ' study-summary-active' : ''));
+?>
 
 <?php if ($quizQuestions || $flashcards): ?>
 <div class="modal-overlay study-modal-overlay" id="studyModal" aria-hidden="true">
@@ -200,7 +241,7 @@ include '../includes/sidebar.php';
 $quizJson = json_encode($quizQuestions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
 $flashcardCount = count($flashcards);
 $quizStatusJson = json_encode($quizStatus, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
-$extraJs = 'window.showStudyTab=function(key){["file","explanation","quiz","flashcard"].forEach(function(name){var tab=document.getElementById("study-tab-"+name);var panel=document.getElementById("study-panel-"+name);var active=name===key;if(tab)tab.setAttribute("aria-selected",active?"true":"false");if(panel)panel.style.display=active?"block":"none";});history.replaceState(null,"","study.php?lesson_id='. $lessonId .'&tab="+encodeURIComponent(key));};';
+$extraJs = 'window.showStudyTab=function(key){["file","explanation","quiz","flashcard"].forEach(function(name){var tab=document.getElementById("study-tab-"+name);var panel=document.getElementById("study-panel-"+name);var active=name===key;if(tab)tab.setAttribute("aria-selected",active?"true":"false");if(panel)panel.style.display=active?"block":"none";});var page=document.querySelector(".study-page");if(page)page.classList.toggle("study-summary-active",key==="explanation");history.replaceState(null,"","study.php?lesson_id='. $lessonId .'&tab="+encodeURIComponent(key));};';
 if ($quizQuestions || $flashcards) {
     $extraJs .= 'initStudyModal('.($quizJson ?: '[]').','.($quizStatusJson ?: '{"attempts":[],"latest":null,"eligible":true}').','.$flashcardCount.','. $lessonId .','
         .json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT).');';

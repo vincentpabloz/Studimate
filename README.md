@@ -24,7 +24,9 @@ See [docs/README.md](docs/README.md) for the documentation index.
 
 1. Start Apache and MySQL in the XAMPP Control Panel.
 2. Create the database by importing `database/schema.sql` in phpMyAdmin. For an existing
-   database, run the needed scripts in `database/migrations/` from the project root.
+   database, run the needed scripts in `database/migrations/` from the project root. For older
+   databases with non-incrementing subject, lesson, or lesson-support IDs, run
+   `php database/migrations/repair_subject_lesson_ids.php` once.
 3. Check the local database settings in `config/db.php`.
 4. Copy `.env.example` to `.env` and set the API or email values needed for your installation.
    Keep `.env` private; do not commit it.

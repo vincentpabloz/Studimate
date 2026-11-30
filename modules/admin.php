@@ -54,7 +54,7 @@ include '../includes/admin_sidebar.php';
       <p class="text-sm text-muted" style="margin:0">
         <?=$totals['new30']?> new students in the last 30 days · <?=$totals['lessons']?> lessons · <?=$totals['micro_checked']?> microlearning units checked.
         "Active" counts students who logged in during the last 30 days (recorded since the admin update).
-        Only totals are shown. Individual scores, lessons and files are never displayed here.
+        This overview shows aggregate data. The <a href="admin_lessons.php" style="color:inherit;text-decoration:underline">lesson inventory</a> lists limited metadata, but never lesson text, files, quiz answers, or student identities.
       </p>
     </div>
   </div>

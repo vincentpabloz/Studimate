@@ -6,6 +6,7 @@ $_adminPage = basename($_SERVER['PHP_SELF']);
 $_adminItems = [
     'admin.php'            => ['Overview',           'fa-tachometer-alt'],
     'admin_trends.php'     => ['Usage trends',       'fa-chart-line'],
+    'admin_lessons.php'    => ['Lesson inventory',   'fa-book'],
     'admin_health.php'     => ['System health',      'fa-heartbeat'],
     'admin_users.php'      => ['User accounts',      'fa-users'],
     'admin_activity.php'   => ['Activity log',       'fa-history'],

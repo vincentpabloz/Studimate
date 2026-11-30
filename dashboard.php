@@ -2,6 +2,7 @@
 session_start();
 if(!isset($_SESSION['user_id'])){header("Location: index.php");exit;}
 require 'config/db.php';
+require_once 'includes/page_layout.php';
 $uid=$_SESSION['user_id'];
 
 // Stats
@@ -72,9 +73,7 @@ $base='';
 include 'includes/header.php';
 include 'includes/sidebar.php';
 ?>
-
-<div class="page-body">
-
+<?php ob_start();?>
   <!-- REMINDERS -->
   <?php if($dueList):?>
   <div class="alert alert-warning mb-4" role="alert">
@@ -102,7 +101,7 @@ include 'includes/sidebar.php';
     <div>You haven't taken a quiz today. <a href="modules/ai_tools.php" style="color:inherit;font-weight:700;text-decoration:underline">Generate a quiz</a> to keep your streak going.</div>
   </div>
   <?php endif;?>
-
+<?php $dashboardAlerts=ob_get_clean();ob_start();?>
   <!-- HERO BANNER -->
   <div class="hero-banner mb-6">
     <div class="hero-date"><?=date('l, F j, Y')?></div>
@@ -113,7 +112,7 @@ include 'includes/sidebar.php';
     </div>
     <a href="modules/schedule.php" class="hero-btn">View schedule <i class="fas fa-arrow-right"></i></a>
   </div>
-
+<?php $dashboardBanner=ob_get_clean();ob_start();?>
   <!-- MINI STATS -->
   <div class="mini-stats mb-6">
     <div class="mini-stat">
@@ -132,7 +131,7 @@ include 'includes/sidebar.php';
       <div class="mini-stat-label">Due</div>
     </div>
   </div>
-
+<?php $dashboardSummary=ob_get_clean();ob_start();?>
   <!-- SUBJECTS -->
   <div class="section-header mb-4">
     <span class="section-title">My Subjects</span>
@@ -189,7 +188,7 @@ include 'includes/sidebar.php';
     <?php endforeach;?>
   </div>
   <?php endif;?>
-
+<?php $dashboardSubjects=ob_get_clean();ob_start();?>
   <!-- UPCOMING REVIEWS -->
   <div class="section-header mb-4">
     <span class="section-title">Upcoming Reviews</span>
@@ -226,8 +225,13 @@ include 'includes/sidebar.php';
   </a>
   <?php endforeach;?>
   <?php endif;?>
-
-</div>
+<?php
+$dashboardReviews=ob_get_clean();
+renderModulePageLayout([
+  'banner'=>$dashboardBanner,
+  'content'=>$dashboardAlerts.$dashboardSummary.$dashboardSubjects.$dashboardReviews,
+],'dashboard-page');
+?>
 
 <script src="https://unpkg.com/lucide@1.56.0"></script>
 <?php

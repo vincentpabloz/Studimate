@@ -1,6 +1,7 @@
 <?php
 function isActive($pages){return in_array(basename($_SERVER['PHP_SELF']),(array)$pages)?'active':'';}
 $_initial = strtoupper(substr($_SESSION['user_name']??'S',0,1));
+$_isSubjectsPage = basename($_SERVER['PHP_SELF']) === 'subjects.php';
 $_notifCount = 0;
 if(isset($pdo,$_SESSION['user_id'])){
   $nc=$pdo->prepare("SELECT COUNT(*) FROM review_schedule WHERE user_id=? AND next_review_date<=CURDATE()");
@@ -13,7 +14,7 @@ if(isset($pdo,$_SESSION['user_id'])){
   if($_pref!==false&&!(int)$_pref)$_notifCount=0;
 }
 ?>
-<div class="app-layout">
+<div class="app-layout<?= $_isSubjectsPage ? ' subjects-page-layout' : '' ?>">
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
     <div class="sidebar-logo-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
@@ -77,10 +78,19 @@ if(isset($pdo,$_SESSION['user_id'])){
   </div>
 </aside>
 
+<button type="button" class="sidebar-overlay" id="sidebarOverlay" aria-label="Close navigation menu" tabindex="-1"></button>
+
 <div class="main-content">
 <div class="topbar">
 <div class="flex items-center gap-2">
+  <button type="button" class="hamburger" id="sidebarToggle" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false">
+    <i class="fas fa-bars" aria-hidden="true"></i>
+  </button>
+  <?php if($_isSubjectsPage):?>
+  <span class="topbar-title">Subjects</span>
+  <?php else:?>
   <span class="topbar-title"><?=$topbarTitle??'Dashboard'?></span>
+  <?php endif;?>
   </div>
   <div class="topbar-right">
     <button type="button" class="topbar-icon-btn topbar-theme-toggle theme-toggle" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">

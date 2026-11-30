@@ -51,6 +51,22 @@ function studyOutputCacheKey(array $lessons, string $type): string
     ));
 }
 
+function sharedStudyOutputCacheKey(array $lessons, string $type): string
+{
+    // Account-specific lesson IDs, versions, and titles are excluded; source content stays exact.
+    $manifest = [];
+    foreach ($lessons as $lesson) {
+        $manifest[] = [
+            'content_hash' => (string)($lesson['content_hash'] ?? ''),
+        ];
+    }
+
+    return hash('sha256', json_encode(
+        ['type' => $type, 'lessons' => $manifest],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+    ));
+}
+
 function mergeStoredStudyContent(array $lessons, string $type): ?string
 {
     foreach ($lessons as $lesson) {

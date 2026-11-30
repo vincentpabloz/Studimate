@@ -2,6 +2,7 @@
 session_start();
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
+require_once '../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
 
 // Get all scheduled reviews
@@ -37,11 +38,9 @@ $topbarTitle='Schedule';
 include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
-
-<div class="page-body">
-
-  <div class="grid-2" style="align-items:start">
-
+<?php ob_start();?>
+  <div class="schedule-page-heading"><h1>Schedule</h1></div>
+<?php $scheduleBanner=ob_get_clean();ob_start();?>
     <!-- CALENDAR -->
     <div class="calendar">
       <div class="cal-header">
@@ -82,7 +81,7 @@ include '../includes/sidebar.php';
         <div class="cal-leg-item"><div class="cal-leg-dot" style="background:#DCFCE7"></div>Done</div>
       </div>
     </div>
-
+<?php $scheduleCalendar=ob_get_clean();ob_start();?>
     <!-- SCHEDULED REVIEWS LIST -->
     <div class="card">
       <div class="card-header">
@@ -124,8 +123,13 @@ include '../includes/sidebar.php';
         <?php endif;?>
       </div>
     </div>
-
-  </div>
-</div>
+<?php
+$scheduleList=ob_get_clean();
+renderModulePageLayout([
+  'banner'=>$scheduleBanner,
+  'left'=>$scheduleCalendar,
+  'content'=>$scheduleList,
+],'schedule-page');
+?>
 
 <?php include '../includes/footer.php';?>

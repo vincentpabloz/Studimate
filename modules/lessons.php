@@ -4,6 +4,7 @@ if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
 require '../includes/content_helpers.php';
 require '../includes/embedding_helpers.php';
+require_once '../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
@@ -148,38 +149,59 @@ $lessons->execute([$uid,$uid,$uid,$sid]);$lessonList=$lessons->fetchAll();
 $doneCount=count(array_filter($lessonList,fn($l)=>$l['attempts']>0));
 $pct=count($lessonList)>0?round(($doneCount/count($lessonList))*100):0;
 $improvedCount=count(array_filter($lessonList,fn($l)=>(int)$l['attempts']>1&&(int)$l['latest_score']>(int)$l['first_score']));
+$openLessonModal=!empty($editLesson)||$err!==''||($_GET['add']??'')==='1';
 
 $pageTitle=htmlspecialchars($sub['subject_name']).' – StudiMate';
 $topbarTitle=htmlspecialchars($sub['subject_name']);
 include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
-
-<div class="page-body">
-
-  <a href="subjects.php" style="display:inline-flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:600;color:var(--text-mid);margin-bottom:14px;text-decoration:none">
-    <i class="fas fa-chevron-left"></i> Back
-  </a>
-
+<?php ob_start();?>
+  <div class="subject-detail-toolbar">
+    <a class="subject-detail-back" href="subjects.php" style="display:inline-flex;align-items:center;gap:6px;font-size:0.78rem;font-weight:600;color:var(--text-mid);margin-bottom:14px;text-decoration:none">
+      <i class="fas fa-chevron-left"></i> Back
+    </a>
+    <details class="subject-card-menu subject-detail-menu">
+      <summary class="subject-card-menu-toggle" aria-label="Actions for <?=htmlspecialchars($sub['subject_name'],ENT_QUOTES)?>" title="Subject actions">
+        <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+      </summary>
+      <div class="subject-card-menu-panel">
+        <a class="subject-card-menu-item" href="subjects.php?edit_subject=<?=$sid?>" aria-label="Edit <?=htmlspecialchars($sub['subject_name'],ENT_QUOTES)?>">
+          <i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>
+        </a>
+        <form method="POST" action="subjects.php" class="subject-delete-form"
+              data-confirm-message="<?=htmlspecialchars('Delete "'.$sub['subject_name'].'"? This removes only this subject and its lessons.',ENT_QUOTES,'UTF-8')?>">
+          <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="subject_id" value="<?=$sid?>">
+          <button type="submit" class="subject-card-menu-item subject-delete-button"
+                  aria-label="Delete <?=htmlspecialchars($sub['subject_name'],ENT_QUOTES)?>">
+            <i class="fas fa-trash" aria-hidden="true"></i><span>Delete</span>
+          </button>
+        </form>
+      </div>
+    </details>
+  </div>
+<?php $subjectToolbar=ob_get_clean();ob_start();?>
   <!-- SUBJECT HERO matching screenshot 3 -->
   <div class="subject-hero" style="--subject-color:<?=htmlspecialchars($sub['color'])?>">
-    <div class="subject-hero-code"><?=htmlspecialchars($sub['subject_code']??'')?></div>
-    <div class="subject-hero-name"><?=htmlspecialchars($sub['subject_name'])?></div>
-    <div class="subject-hero-meta"><?=count($lessonList)?> lesson<?=count($lessonList)!=1?'s':''?> &middot; <?=$pct?>% done &middot; <?=$improvedCount?> improved since first attempt</div>
-    <div class="subject-hero-bar">
-      <div class="subject-hero-fill" style="width:<?=$pct?>%"></div>
+    <div class="subject-hero-main">
+      <div class="subject-hero-icon"><i data-lucide="book-open" aria-hidden="true"></i></div>
+      <div class="subject-hero-copy">
+        <div class="subject-hero-code"><?=htmlspecialchars($sub['subject_code']??'')?></div>
+        <div class="subject-hero-name"><?=htmlspecialchars($sub['subject_name'])?></div>
+        <div class="subject-hero-meta"><?=count($lessonList)?> lesson<?=count($lessonList)!=1?'s':''?> &middot; <?=$pct?>% done &middot; <?=$improvedCount?> improved since first attempt</div>
+        <div class="subject-hero-bar">
+          <div class="subject-hero-fill" style="width:<?=$pct?>%"></div>
+        </div>
+      </div>
     </div>
-    <div class="subject-hero-icon"><i data-lucide="book-open" aria-hidden="true"></i></div>
+    <!-- ADD LESSON BUTTON -->
+    <a class="btn btn-primary subject-hero-add" href="lessons.php?subject_id=<?=$sid?>&amp;add=1">
+      <i class="fas fa-plus"></i> Add Lesson
+    </a>
   </div>
-
-  <!-- ADD LESSON BUTTON -->
-  <button class="btn btn-primary w-full mb-6"
-          style="border-radius:var(--radius-sm);padding:13px;font-size:0.88rem"
-          type="button"
-          onclick="openModal('addLessonModal')">
-    <i class="fas fa-plus"></i> Add Lesson
-  </button>
-
+<?php $subjectBanner=ob_get_clean();ob_start();?>
   <?php if($success):?>
   <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i><?=htmlspecialchars($success)?></div>
   <?php if($reusedLesson):?>
@@ -211,8 +233,8 @@ include '../includes/sidebar.php';
     <span class="section-title">Topics</span>
   </div>
 
-  <div class="card mb-6">
-    <div class="card-body" style="padding:8px 16px">
+  <div class="card mb-6 subject-lesson-card">
+    <div class="card-body subject-lesson-list">
       <?php if(empty($lessonList)):?>
       <div class="empty-state" style="padding:40px">
         <i class="fas fa-file-alt"></i>
@@ -227,12 +249,12 @@ include '../includes/sidebar.php';
         $scoreChange=$firstScore!==null&&$latestScore!==null?$latestScore-$firstScore:0;
         $scoreColor=$scoreChange>0?'var(--success)':($scoreChange<0?'var(--danger)':'var(--text-mid)');
       ?>
-      <div style="display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border)">
+      <div class="subject-lesson-row">
         <div style="width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;
           background:<?=$hasTools?'var(--success)':'var(--border)'?>;color:<?=$hasTools?'#fff':'var(--text-light)'?>;font-size:0.7rem">
           <i class="fas fa-<?=$hasTools?'check':'file-alt'?>"></i>
         </div>
-        <div style="flex:1">
+        <div class="subject-lesson-info">
           <div style="font-size:0.86rem;font-weight:600;color:var(--text-dark)"><?=htmlspecialchars($l['title'])?></div>
           <div style="font-size:0.72rem;color:var(--text-light)">
             <?=$l['attempts']?> quiz<?=$l['attempts']!=1?'zes':''?>
@@ -246,30 +268,47 @@ include '../includes/sidebar.php';
             <?php endif;?>
           </div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center">
-            <a href="lessons.php?subject_id=<?=$sid?>&edit=<?=(int)$l['id']?>#editLessonModal"
-             class="btn btn-outline btn-sm btn-pill" style="font-size:0.75rem">Edit</a>
+        <div class="subject-lesson-actions">
           <a href="study.php?lesson_id=<?=(int)$l['id']?>"
              class="btn btn-accent-outline btn-sm btn-pill" style="font-size:0.75rem">
             Study
           </a>
-          <form method="POST" onsubmit="return confirm('Delete <?=htmlspecialchars(addslashes($l['title']))?>? This cannot be undone.')">
-            <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
-            <input type="hidden" name="action" value="delete_lesson">
-            <input type="hidden" name="lesson_id" value="<?=(int)$l['id']?>">
-            <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--text-light);padding:6px 8px"><i class="fas fa-trash"></i></button>
-          </form>
+          <details class="subject-card-menu subject-lesson-menu">
+            <summary class="subject-card-menu-toggle" aria-label="Actions for <?=htmlspecialchars($l['title'],ENT_QUOTES)?>" title="Lesson actions">
+              <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+            </summary>
+            <div class="subject-card-menu-panel">
+              <a href="lessons.php?subject_id=<?=$sid?>&edit=<?=(int)$l['id']?>#editLessonModal"
+                 class="subject-card-menu-item" aria-label="Edit <?=htmlspecialchars($l['title'],ENT_QUOTES)?>">
+                <i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>
+              </a>
+              <form method="POST" onsubmit="return confirm('Delete <?=htmlspecialchars(addslashes($l['title']))?>? This cannot be undone.')">
+                <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+                <input type="hidden" name="action" value="delete_lesson">
+                <input type="hidden" name="lesson_id" value="<?=(int)$l['id']?>">
+                <button type="submit" class="subject-card-menu-item subject-delete-button" aria-label="Delete <?=htmlspecialchars($l['title'],ENT_QUOTES)?>">
+                  <i class="fas fa-trash" aria-hidden="true"></i><span>Delete</span>
+                </button>
+              </form>
+            </div>
+          </details>
         </div>
       </div>
       <?php endforeach;?>
       <?php endif;?>
     </div>
   </div>
-
-</div>
+<?php
+$subjectContent=ob_get_clean();
+renderModulePageLayout([
+  'toolbar'=>$subjectToolbar,
+  'banner'=>$subjectBanner,
+  'content'=>$subjectContent,
+],'subject-detail-page');
+?>
 
 <!-- ADD LESSON MODAL -->
-<div class="modal-overlay lesson-modal-overlay" id="addLessonModal">
+<div class="modal-overlay lesson-modal-overlay <?=$openLessonModal?'open':''?>" id="addLessonModal">
   <div class="modal-box lesson-modal">
     <div class="modal-header lesson-modal-header">
       <h3><?=$editLesson?'Edit Lesson':'Add Lesson'?></h3>
@@ -341,7 +380,7 @@ include '../includes/sidebar.php';
 
 <script src="https://unpkg.com/lucide@1.56.0"></script>
 <?php
-$extraJs="lucide.createIcons();".(($editLesson||$err)?"document.addEventListener('DOMContentLoaded',()=>openModal('addLessonModal'));":"
+$extraJs="if(window.lucide){window.lucide.createIcons();}".(($editLesson||$err)?"document.addEventListener('DOMContentLoaded',()=>openModal('addLessonModal'));":"
 document.addEventListener('DOMContentLoaded',()=>{
   const form=document.getElementById('lessonForm');
   const textMode=document.getElementById('lessonTextMode');
@@ -389,5 +428,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   dropZone.addEventListener('drop',event=>showFile(event.dataTransfer.files[0]));
 });
 ");
+if($success!==''){
+  $extraJs.="document.addEventListener('DOMContentLoaded',()=>showToast('Lesson action completed.','success'));";
+}elseif($err!==''){
+  $extraJs.="document.addEventListener('DOMContentLoaded',()=>showToast('Could not save the lesson. See the form for details.','error'));";
+}
 include '../includes/footer.php';
 ?>

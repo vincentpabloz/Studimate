@@ -2,6 +2,7 @@
 session_start();
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
+require_once '../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
 
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
@@ -16,9 +17,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){
     $pageErr='Your session expired. Reload the page and try again.';
   }elseif($action==='delete'){
-    $del=$pdo->prepare("DELETE FROM subjects WHERE id=? AND user_id=?");
-    $del->execute([(int)($_POST['subject_id']??0),$uid]);
-    header("Location: subjects.php?deleted=1");exit;
+    $subjectId=filter_var($_POST['subject_id']??null,FILTER_VALIDATE_INT);
+    if($subjectId===false||$subjectId===null||$subjectId<1){
+      $pageErr='Select a valid subject to delete.';
+    }else{
+      $del=$pdo->prepare("DELETE FROM subjects WHERE id=? AND user_id=? LIMIT 1");
+      $del->execute([$subjectId,$uid]);
+      if($del->rowCount()!==1){
+        $pageErr='The selected subject was not found or could not be deleted.';
+      }else{
+        header("Location: subjects.php?deleted=1");exit;
+      }
+    }
   }elseif($action==='update'){
     $id=(int)($_POST['subject_id']??0);
     $cur=$pdo->prepare("SELECT * FROM subjects WHERE id=? AND user_id=?");
@@ -48,13 +58,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(!$name){$err='Subject name is required.';}
     elseif(mb_strlen($name)>150||mb_strlen($code)>50){$err='Subject name or code is too long.';}
     else{
-      $chk=$pdo->prepare("SELECT id FROM subjects WHERE user_id=? AND subject_name=?");
+      $chk=$pdo->prepare("SELECT id FROM subjects WHERE user_id=? AND subject_name=? LIMIT 1");
       $chk->execute([$uid,$name]);
-      if($chk->rowCount()>0){$err='You already have a subject with that name.';}
+      if($chk->fetchColumn()!==false){$err='You already have a subject with that name.';}
       else{
         $ins=$pdo->prepare("INSERT INTO subjects (user_id,subject_name,subject_code,color,icon) VALUES (?,?,?,?,?)");
         $ins->execute([$uid,$name,$code,$color,$icon]);
-        header("Location: subjects.php?added=1");exit;
+        $newSubjectId=(int)$pdo->lastInsertId();
+        header("Location: subjects.php?added=".$newSubjectId);exit;
       }
     }
     if($err)$openModal='addSubjectModal';
@@ -62,25 +73,45 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 
 $stmt=$pdo->prepare("
-  SELECT s.*,COUNT(DISTINCT l.id) as lesson_count,
-    COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg_pct,
-    MAX(qr.taken_at) as last_activity
+  SELECT s.*,
+    (SELECT COUNT(*) FROM lessons l WHERE l.subject_id=s.id) as lesson_count,
+    COALESCE((
+      SELECT ROUND(AVG((qr.score/qr.total)*100))
+      FROM quiz_results qr
+      JOIN lessons l ON l.id=qr.lesson_id
+      WHERE l.subject_id=s.id AND qr.user_id=s.user_id
+    ),0) as avg_pct,
+    (
+      SELECT MAX(qr.taken_at)
+      FROM quiz_results qr
+      JOIN lessons l ON l.id=qr.lesson_id
+      WHERE l.subject_id=s.id AND qr.user_id=s.user_id
+    ) as last_activity
   FROM subjects s
-  LEFT JOIN lessons l ON l.subject_id=s.id
-  LEFT JOIN quiz_results qr ON qr.lesson_id=l.id AND qr.user_id=s.user_id
   WHERE s.user_id=?
-  GROUP BY s.id ORDER BY s.created_at DESC
+  ORDER BY s.created_at DESC,s.id DESC
 ");
 $stmt->execute([$uid]);$subjects=$stmt->fetchAll();
+$newSubjectId=isset($_GET['added'])?(int)$_GET['added']:0;
 
 $pageTitle='Subjects – StudiMate';
-$topbarTitle='Subjects';
+$topbarTitle='StudiMate';
 include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
-
-<div class="page-body">
-
+<?php ob_start();?>
+  <div class="subjects-toolbar">
+    <div class="subjects-heading">
+      <h2>Subjects</h2>
+      <p><?=count($subjects)?> subject<?=count($subjects)===1?'':'s'?> · pick one to keep studying</p>
+    </div>
+    <div class="subjects-controls">
+      <button class="btn btn-primary subjects-new-button" type="button" data-open-subject-modal>
+        <i class="fas fa-plus" aria-hidden="true"></i> New subject
+      </button>
+    </div>
+  </div>
+<?php $subjectsBanner=ob_get_clean();ob_start();?>
   <?php if(isset($_GET['added'])):?>
   <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i>Subject added!</div>
   <?php endif;?>
@@ -94,29 +125,25 @@ include '../includes/sidebar.php';
   <div class="alert alert-danger mb-4"><i class="fas fa-trash"></i>Subject deleted.</div>
   <?php endif;?>
 
-  <!-- HEADER ROW -->
-  <div class="section-header mb-6">
-    <span class="section-title">All Subjects (<?=count($subjects)?>)</span>
-    <button class="btn btn-primary btn-pill btn-sm" onclick="openModal('addSubjectModal')">
-      <i class="fas fa-plus"></i> New Subject
+  <div class="subjects-controls">
+    <label class="subjects-search">
+      <i class="fas fa-search" aria-hidden="true"></i>
+      <input type="search" id="subjectSearch" placeholder="Search subjects" aria-label="Search subjects">
+    </label>
+    <label class="subjects-sort-label">
+      <span class="sr-only">Sort subjects</span>
+      <select id="subjectSort" class="subjects-sort">
+        <option value="recent">Sort: Recent</option>
+        <option value="name">Sort: Name A–Z</option>
+        <option value="progress">Sort: Progress</option>
+      </select>
+    </label>
+    <button type="button" class="subjects-view-toggle" id="subjectViewToggle"
+      aria-label="Switch to list view" aria-pressed="false" title="Switch to list view">
+      <i class="fas fa-list" aria-hidden="true"></i>
     </button>
   </div>
 
-  <?php if(empty($subjects)):?>
-  <div class="card">
-    <div class="card-body">
-      <div class="empty-state" style="padding:60px 20px">
-        <i class="fas fa-book-open"></i>
-        <h4>No subjects yet</h4>
-        <p>Create your first subject folder to organize your study materials.</p>
-        <button class="btn btn-primary btn-pill mt-4" style="width:auto;padding:10px 24px"
-                onclick="openModal('addSubjectModal')">
-          <i class="fas fa-plus"></i> Add Subject
-        </button>
-      </div>
-    </div>
-  </div>
-  <?php else:?>
   <div class="subjects-grid">
     <?php
     $iconList=['📘','📗','📕','📙','📓','📔','📐','🔬','🌍','💻','📊','🎨'];
@@ -126,72 +153,88 @@ include '../includes/sidebar.php';
       $timeAgo='';
       if($s['last_activity']){
         $diff=time()-strtotime($s['last_activity']);
-        $timeAgo=$diff<3600?'Just now':($diff<86400?round($diff/3600).'h ago':($diff<172800?'Yesterday':date('M d',strtotime($s['last_activity']))));
+        $timeAgo=$diff<86400?'today':($diff<172800?'yesterday':date('M d',strtotime($s['last_activity'])));
       }
     ?>
-    <div class="subject-card" onclick="window.location='lessons.php?subject_id=<?=$s['id']?>'">
-      <div class="subject-card-top" style="background:<?=htmlspecialchars($s['color'])?>"></div>
+    <article class="subject-card<?=$newSubjectId===(int)$s['id']?' subject-card-new':''?>" data-subject-card
+      data-name="<?=htmlspecialchars(mb_strtolower($s['subject_name']),ENT_QUOTES)?>"
+      data-progress="<?=$pct?>" data-created="<?=htmlspecialchars((string)strtotime($s['created_at']??''),ENT_QUOTES)?>"
+      style="--subject-color:<?=htmlspecialchars($s['color'],ENT_QUOTES)?>">
       <div class="subject-card-body">
         <div class="subject-card-row">
-          <div>
-            <div class="subject-card-code"><?=htmlspecialchars($s['subject_code']??'')?></div>
-            <div class="subject-card-name"><?=htmlspecialchars($s['subject_name'])?></div>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-            <div class="subject-card-icon"><?=$icon?></div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <button type="button" onclick="event.stopPropagation();openEditSubject(this)"
-                data-id="<?=(int)$s['id']?>" data-name="<?=htmlspecialchars($s['subject_name'])?>"
-                data-code="<?=htmlspecialchars($s['subject_code']??'')?>" data-icon="<?=htmlspecialchars($icon)?>"
-                data-color="<?=htmlspecialchars($s['color'])?>"
-                style="background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.75rem;padding:2px"
-                title="Rename / edit">
-                <i class="fas fa-pen"></i>
-              </button>
-              <form method="POST" style="margin:0" onclick="event.stopPropagation()"
-                    onsubmit="return confirm(<?=htmlspecialchars(json_encode('Delete "'.$s['subject_name'].'"? This cannot be undone.'),ENT_QUOTES)?>)">
-                <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
-                <input type="hidden" name="action" value="delete">
-                <input type="hidden" name="subject_id" value="<?=(int)$s['id']?>">
-                <button type="submit" style="background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.75rem;padding:2px" title="Delete">
-                  <i class="fas fa-trash"></i>
+          <div class="subject-card-icon" aria-hidden="true"><?=$icon?></div>
+          <div class="subject-card-actions">
+            <details class="subject-card-menu">
+              <summary class="subject-card-menu-toggle" aria-label="Actions for <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Subject actions">
+                <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
+              </summary>
+              <div class="subject-card-menu-panel">
+                <button type="button" class="subject-card-menu-item" onclick="openEditSubject(this); this.closest('details').open=false"
+                  data-id="<?=(int)$s['id']?>" data-name="<?=htmlspecialchars($s['subject_name'])?>"
+                  data-code="<?=htmlspecialchars($s['subject_code']??'')?>" data-icon="<?=htmlspecialchars($icon)?>"
+                  data-color="<?=htmlspecialchars($s['color'])?>"
+                  aria-label="Edit <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Edit subject">
+                  <i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>
                 </button>
-              </form>
-            </div>
+                <form method="POST" action="subjects.php" class="subject-delete-form"
+                      data-confirm-message="<?=htmlspecialchars('Delete "'.$s['subject_name'].'"? This removes only this subject and its lessons.',ENT_QUOTES,'UTF-8')?>">
+                  <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="subject_id" value="<?=(int)$s['id']?>">
+                  <button type="submit" class="subject-card-menu-item subject-delete-button"
+                          aria-label="Delete <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Delete subject">
+                    <i class="fas fa-trash" aria-hidden="true"></i><span>Delete</span>
+                  </button>
+                </form>
+              </div>
+            </details>
           </div>
         </div>
-        <div class="subject-card-topics"><?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?></div>
-        <div class="subject-card-progress">
-          <div class="subject-card-fill" style="width:<?=$pct?>%;background:<?=htmlspecialchars($s['color'])?>"></div>
+        <h3 class="subject-card-name"><?=htmlspecialchars($s['subject_name'])?></h3>
+        <div class="subject-card-topics">
+          <?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?>
+          <span aria-hidden="true">·</span>
+          <?=$timeAgo?'Studied '.htmlspecialchars($timeAgo):'Not started'?>
         </div>
-        <div class="subject-card-footer">
-          <span class="subject-card-pct"><?=$pct?>%</span>
-          <?php if($timeAgo):?>
-          <span class="subject-card-time"><i class="fas fa-clock"></i><?=$timeAgo?></span>
+        <div class="subject-card-progress-heading">
+          <span>Progress</span>
+          <strong><?=$pct?>%</strong>
+        </div>
+        <div class="subject-card-progress" role="progressbar" aria-label="<?=htmlspecialchars($s['subject_name'])?> progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?=$pct?>">
+          <div class="subject-card-fill" style="width:<?=$pct?>%"></div>
+        </div>
+        <div class="subject-card-links">
+          <?php if($s['lesson_count']):?>
+          <a class="subject-card-action" href="lessons.php?subject_id=<?=(int)$s['id']?>">Continue</a>
           <?php endif;?>
+          <a class="subject-card-action" href="lessons.php?subject_id=<?=(int)$s['id']?>&amp;add=1">Add lesson</a>
         </div>
       </div>
-    </div>
+    </article>
     <?php endforeach;?>
 
-    <!-- ADD NEW card -->
-    <div class="subject-card" style="border:2px dashed var(--border);box-shadow:none;display:flex;align-items:center;justify-content:center;min-height:160px"
-         onclick="openModal('addSubjectModal')">
-      <div class="text-center text-muted" style="padding:20px">
-        <i class="fas fa-plus-circle" style="font-size:1.8rem;opacity:0.25;display:block;margin-bottom:8px"></i>
-        <p class="text-sm font-bold">Add Subject</p>
-      </div>
-    </div>
+    <button class="subject-add-card" type="button" data-open-subject-modal>
+      <span class="subject-add-icon"><i class="fas fa-plus" aria-hidden="true"></i></span>
+      <span>Add subject</span>
+    </button>
   </div>
-  <?php endif;?>
-</div>
+  <p class="subjects-no-results" id="subjectsNoResults" <?=empty($subjects)?'':'hidden'?>>
+    <?=empty($subjects)?'No subjects yet. Add your first subject to get started.':'No subjects match your search.'?>
+  </p>
+<?php
+$subjectsContent=ob_get_clean();
+renderModulePageLayout([
+  'banner'=>$subjectsBanner,
+  'content'=>$subjectsContent,
+],'subjects-page-body');
+?>
 
 <!-- ADD MODAL -->
-<div class="modal-overlay" id="addSubjectModal">
+<div class="modal-overlay <?=$openModal==='addSubjectModal'?'open':''?>" id="addSubjectModal">
   <div class="modal-box">
     <div class="modal-header">
       <h3>New Subject</h3>
-      <button class="modal-close" onclick="closeModal('addSubjectModal')"><i class="fas fa-times"></i></button>
+      <button class="modal-close" type="button" data-close-subject-modal><i class="fas fa-times"></i></button>
     </div>
     <form method="POST">
       <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
@@ -324,6 +367,54 @@ function openEditSubject(btn){
   selectEditColor(btn.dataset.color);
   openModal('editSubjectModal');
 }
+const requestedEditSubject=new URLSearchParams(window.location.search).get('edit_subject');
+if(requestedEditSubject){
+  document.addEventListener('DOMContentLoaded',()=>{
+    const editButton=[...document.querySelectorAll('.subject-card-menu-item[data-id]')]
+      .find(button=>button.dataset.id===requestedEditSubject);
+    if(editButton)openEditSubject(editButton);
+  });
+}
+const subjectGrid=document.querySelector('.subjects-grid');
+const subjectSearch=document.getElementById('subjectSearch');
+const subjectSort=document.getElementById('subjectSort');
+const subjectNoResults=document.getElementById('subjectsNoResults');
+const subjectViewToggle=document.getElementById('subjectViewToggle');
+subjectViewToggle.addEventListener('click',()=>{
+  const isListView=subjectGrid.classList.toggle('is-list-view');
+  const nextView=isListView?'grid':'list';
+  subjectViewToggle.setAttribute('aria-pressed',String(isListView));
+  subjectViewToggle.setAttribute('aria-label','Switch to '+nextView+' view');
+  subjectViewToggle.title='Switch to '+nextView+' view';
+  subjectViewToggle.querySelector('i').className='fas '+(isListView?'fa-th-large':'fa-list');
+});
+function updateSubjectCards(){
+  const cards=[...document.querySelectorAll('[data-subject-card]')];
+  const query=subjectSearch.value.trim().toLocaleLowerCase();
+  cards.forEach(card=>{card.hidden=!card.dataset.name.includes(query);});
+  cards.sort((a,b)=>{
+    if(subjectSort.value==='name')return a.dataset.name.localeCompare(b.dataset.name);
+    if(subjectSort.value==='progress')return Number(b.dataset.progress)-Number(a.dataset.progress);
+    return Number(b.dataset.created)-Number(a.dataset.created);
+  }).forEach(card=>subjectGrid.insertBefore(card,subjectGrid.querySelector('.subject-add-card')));
+  subjectNoResults.hidden=cards.some(card=>!card.hidden)||(!query&&cards.length===0);
+  subjectNoResults.textContent=query?'No subjects match your search.':'No subjects yet. Add your first subject to get started.';
+}
+subjectSearch.addEventListener('input',updateSubjectCards);
+subjectSort.addEventListener('change',updateSubjectCards);
+const addSubjectModal=document.getElementById('addSubjectModal');
+document.querySelectorAll('[data-open-subject-modal]').forEach(button=>{
+  button.addEventListener('click',()=>addSubjectModal.classList.add('open'));
+});
+document.querySelector('[data-close-subject-modal]').addEventListener('click',()=>addSubjectModal.classList.remove('open'));
+addSubjectModal.addEventListener('click',event=>{
+  if(event.target===addSubjectModal)addSubjectModal.classList.remove('open');
+});
+if(new URLSearchParams(window.location.search).has('added')){
+  subjectSearch.value='';
+  subjectSort.value='recent';
+  updateSubjectCards();
+}
 </script>
 
-<?php $extraJs=$openModal?"openModal('".$openModal."');":'';include '../includes/footer.php';?>
+<?php include '../includes/footer.php';?>

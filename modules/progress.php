@@ -2,6 +2,7 @@
 session_start();
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
+require_once '../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
  
 // Stats
@@ -55,16 +56,14 @@ $topbarTitle='Analytics';
 include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
- 
-<div class="page-body">
- 
-  <!-- DATE RANGE LABEL -->
-  <div style="font-size:0.78rem;color:var(--text-light);font-weight:600;margin-bottom:14px">
-    Analytics &bull; <?=date('M j')?>–<?=date('M j, Y')?>
+<?php ob_start();?>
+  <div class="analytics-page-heading">
+    <h1>Analytics</h1>
+    <p>Analytics &bull; <?=date('M j')?>–<?=date('M j, Y')?></p>
   </div>
- 
+<?php $analyticsBanner=ob_get_clean();ob_start();?>
   <!-- MINI STATS ROW -->
-  <div class="grid-3 mb-6" style="grid-template-columns:repeat(4,1fr)">
+  <div class="grid-3 mb-6" style="grid-template-columns:1fr">
     <div class="analytics-stat">
       <div class="analytics-stat-val"><?=number_format($stats['avg']*0.8,1)?>h</div>
       <div class="analytics-stat-label">Study Time</div>
@@ -82,7 +81,7 @@ include '../includes/sidebar.php';
       <div class="analytics-stat-label">Avg Score</div>
     </div>
   </div>
- 
+<?php $analyticsSummary=ob_get_clean();ob_start();?>
   <!-- DAILY CHART -->
   <div class="card mb-6">
     <div class="card-header"><h3>Daily Study Hours</h3></div>
@@ -171,8 +170,15 @@ include '../includes/sidebar.php';
   </div>
   <?php endif;?>
  
-</div>
- 
+<?php
+$analyticsMain=ob_get_clean();
+renderModulePageLayout([
+  'banner'=>$analyticsBanner,
+  'left'=>$analyticsSummary,
+  'content'=>$analyticsMain,
+],'analytics-page');
+?>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="../assets/js/main.js"></script>
 <?php if(!empty($trendData)):?>

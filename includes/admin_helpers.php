@@ -1,6 +1,6 @@
 <?php
 // Administrator helpers: access control, activity log, monitoring queries and evaluation scoring.
-// Admin pages only ever read totals and averages. They never read lesson text, uploaded files or quiz answers.
+// Most admin pages show only totals and averages; the lesson inventory shows metadata only, never lesson text, files, or quiz answers.
 
 const ADMIN_MIN_GROUP = 3; // an aggregate row is hidden unless at least this many different students are behind it
 

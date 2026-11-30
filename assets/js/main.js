@@ -327,8 +327,9 @@ function updateStudyNavigation(){
   const next=document.getElementById('studyNext');
   previous.disabled=studyMode==='flashcard'?studyCardIndex===0:studyQuestionIndex===0;
   if(studyMode==='flashcard'){
-    next.textContent=studyCardIndex===studyCardCount-1?'Finish':'Next';
-    next.insertAdjacentHTML('beforeend',studyCardIndex===studyCardCount-1?' <i class="fas fa-check" aria-hidden="true"></i>':' <i class="fas fa-arrow-right" aria-hidden="true"></i>');
+    const last=studyCardIndex===studyCardCount-1;
+    next.textContent=last?'Finish':'Next';
+    next.insertAdjacentHTML('beforeend',last?' <i class="fas fa-check" aria-hidden="true"></i>':' <i class="fas fa-arrow-right" aria-hidden="true"></i>');
     next.disabled=false;
   }else{
     const last=studyQuestionIndex===studyQuestions.length-1;
@@ -569,9 +570,114 @@ function handleStudyKeys(event){
   }
 }
 
+function initSidebarToggle(){
+  const sidebar=document.getElementById('sidebar');
+  const toggle=document.getElementById('sidebarToggle');
+  const overlay=document.getElementById('sidebarOverlay');
+  if(!sidebar||!toggle||!overlay)return;
+  const isMobile=()=>window.matchMedia('(max-width: 900px)').matches;
+  const setOpen=open=>{
+    sidebar.classList.toggle('is-open',open);
+    overlay.classList.toggle('is-visible',open&&isMobile());
+    document.body.classList.toggle('sidebar-open',open&&isMobile());
+    toggle.setAttribute('aria-expanded',open?'true':'false');
+    toggle.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu');
+  };
+  toggle.addEventListener('click',()=>setOpen(!sidebar.classList.contains('is-open')));
+  overlay.addEventListener('click',()=>setOpen(false));
+  sidebar.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{if(isMobile())setOpen(false)}));
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&sidebar.classList.contains('is-open')){
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  window.addEventListener('resize',()=>{if(!isMobile())setOpen(false)});
+}
+
+function initSubjectActionMenus(){
+  document.addEventListener('click',event=>{
+    document.querySelectorAll('.subject-card-menu[open]').forEach(menu=>{
+      if(!menu.contains(event.target))menu.open=false;
+    });
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    const menu=document.querySelector('.subject-card-menu[open]');
+    if(menu){
+      menu.open=false;
+      menu.querySelector('summary').focus();
+    }
+  });
+}
+
+function initSubjectDeleteConfirmation(){
+  const forms=document.querySelectorAll('.subject-delete-form[data-confirm-message]');
+  if(!forms.length)return;
+
+  const dialog=document.createElement('dialog');
+  dialog.className='subject-delete-dialog';
+  dialog.setAttribute('role','alertdialog');
+  dialog.setAttribute('aria-labelledby','subjectDeleteDialogTitle');
+  dialog.setAttribute('aria-describedby','subjectDeleteDialogMessage');
+  dialog.innerHTML=`
+    <div class="subject-delete-dialog-content">
+      <div class="subject-delete-dialog-icon" aria-hidden="true"><i class="fas fa-exclamation-triangle"></i></div>
+      <div class="subject-delete-dialog-copy">
+        <h2 id="subjectDeleteDialogTitle">Delete subject?</h2>
+        <p id="subjectDeleteDialogMessage"></p>
+      </div>
+      <div class="subject-delete-dialog-actions">
+        <button type="button" class="btn btn-outline btn-pill" data-delete-cancel>Cancel</button>
+        <button type="button" class="btn btn-danger btn-pill" data-delete-confirm><i class="fas fa-trash" aria-hidden="true"></i> Delete subject</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dialog);
+
+  const message=dialog.querySelector('#subjectDeleteDialogMessage');
+  const cancelButton=dialog.querySelector('[data-delete-cancel]');
+  const confirmButton=dialog.querySelector('[data-delete-confirm]');
+  let pendingForm=null;
+  let returnFocus=null;
+
+  forms.forEach(form=>form.addEventListener('submit',event=>{
+    if(form.dataset.confirmed==='true')return;
+    event.preventDefault();
+    pendingForm=form;
+    returnFocus=form.closest('.subject-card-menu')?.querySelector('summary')||event.submitter||form;
+    message.textContent=form.dataset.confirmMessage;
+    dialog.showModal();
+    confirmButton.focus();
+  }));
+  cancelButton.addEventListener('click',()=>dialog.close('cancel'));
+  dialog.addEventListener('click',event=>{
+    if(event.target===dialog)dialog.close('cancel');
+  });
+  dialog.addEventListener('close',()=>{
+    if(dialog.returnValue!=='confirm'&&returnFocus&&returnFocus.isConnected)returnFocus.focus();
+    returnFocus=null;
+  });
+  confirmButton.addEventListener('click',()=>{
+    if(!pendingForm)return;
+    const form=pendingForm;
+    pendingForm=null;
+    dialog.close('confirm');
+    form.dataset.confirmed='true';
+    try{
+      if(typeof form.requestSubmit==='function')form.requestSubmit();
+      else form.submit();
+    }finally{
+      delete form.dataset.confirmed;
+    }
+  });
+}
+
 // ---- INIT ----
 document.addEventListener('DOMContentLoaded',()=>{
   initColorPicker();
+  initSidebarToggle();
+  initSubjectActionMenus();
+  initSubjectDeleteConfirmation();
   const lf=document.getElementById('loginForm');
   if(lf)lf.addEventListener('submit',e=>{if(!validateLogin(lf))e.preventDefault()});
   const rf=document.getElementById('registerForm');
@@ -581,7 +687,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(pw)pw.addEventListener('input',()=>checkStrength(pw));
   }
   // Flashcard click to flip
-  document.querySelectorAll('.fc-scene').forEach(s=>{
+  document.querySelectorAll('.fc-scene:not(.study-fc-scene)').forEach(s=>{
     s.addEventListener('click',()=>s.classList.toggle('flipped'));
   });
 });

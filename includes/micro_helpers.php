@@ -201,9 +201,21 @@ function microLoad(PDO $pdo, array $lesson): ?array
     $query = $pdo->prepare('SELECT units FROM micro_units WHERE lesson_id=? AND source_hash=? AND source_version=?');
     $query->execute([(int)$lesson['id'], (string)$lesson['content_hash'], (int)($lesson['version'] ?? 1)]);
     $json = $query->fetchColumn();
-    if ($json === false) { return null; }
-    $units = json_decode((string)$json, true);
-    return is_array($units) && $units ? $units : null;
+    if ($json !== false) {
+        $units = json_decode((string)$json, true);
+        if (is_array($units) && $units) { return $units; }
+    }
+
+    // Reuse another account's units only when the exact source hash still matches.
+    $shared = $pdo->prepare('SELECT mu.units FROM micro_units mu JOIN lessons source_lesson ON source_lesson.id=mu.lesson_id WHERE source_lesson.id<>? AND source_lesson.content_hash=? AND mu.source_hash=source_lesson.content_hash AND mu.source_version=source_lesson.version ORDER BY mu.generated_at DESC');
+    $shared->execute([(int)$lesson['id'], (string)$lesson['content_hash']]);
+    while ($row = $shared->fetch()) {
+        $units = json_decode((string)$row['units'], true);
+        if (!is_array($units) || !$units) { continue; }
+        microSave($pdo, $lesson, $units);
+        return $units;
+    }
+    return null;
 }
 
 /** unit_index => ['correct' => bool] for this student and lesson version. */
