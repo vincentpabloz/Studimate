@@ -5,16 +5,75 @@ require 'config/db.php';
 require_once 'includes/page_layout.php';
 $uid=$_SESSION['user_id'];
 
+$profileQuery=$pdo->prepare('SELECT nickname, age, university, major, profile_completed FROM users WHERE id=?');
+$profileQuery->execute([(int)$uid]);
+$profileSetup=$profileQuery->fetch();
+$profileSetupRequired=$profileSetup&&(int)$profileSetup['profile_completed']===0;
+$profileSetupError='';
+$profileSetupInput=array_map(
+  static function($value){return is_scalar($value)?(string)$value:'';},
+  [
+    'nickname'=>$_POST['nickname']??($profileSetup['nickname']??''),
+    'age'=>$_POST['age']??($profileSetup['age']??''),
+    'school'=>$_POST['school']??($profileSetup['university']??''),
+    'course'=>$_POST['course']??($profileSetup['major']??''),
+  ]
+);
+$csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
+$_SESSION['csrf_token']=$csrfToken;
+if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='complete_profile_setup'&&$profileSetupRequired){
+  if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){
+    $profileSetupError='Your session expired. Reload the page and try again.';
+  }elseif(mb_strlen(trim((string)$profileSetupInput['nickname']))<2||mb_strlen(trim((string)$profileSetupInput['nickname']))>50){
+    $profileSetupError='Nickname must be between 2 and 50 characters.';
+  }elseif(!preg_match('/^\d+$/',trim((string)$profileSetupInput['age']))||(int)$profileSetupInput['age']<5||(int)$profileSetupInput['age']>120){
+    $profileSetupError='Enter an age between 5 and 120.';
+  }elseif(trim((string)$profileSetupInput['school'])===''||mb_strlen(trim((string)$profileSetupInput['school']))>150){
+    $profileSetupError='Enter your school (150 characters or fewer).';
+  }elseif(trim((string)$profileSetupInput['course'])===''||mb_strlen(trim((string)$profileSetupInput['course']))>150){
+    $profileSetupError='Enter your course (150 characters or fewer).';
+  }else{
+    $nickname=trim((string)$profileSetupInput['nickname']);
+    $saveProfile=$pdo->prepare('UPDATE users SET nickname=?, age=?, university=?, major=?, profile_completed=1 WHERE id=?');
+    $saveProfile->execute([
+      $nickname,
+      (int)$profileSetupInput['age'],
+      trim((string)$profileSetupInput['school']),
+      trim((string)$profileSetupInput['course']),
+      (int)$uid,
+    ]);
+    $_SESSION['user_name']=$nickname;
+    header('Location: dashboard.php');
+    exit;
+  }
+}
+
 // Stats
 $avgQ=$pdo->prepare("SELECT COALESCE(ROUND(AVG((score/total)*100)),0) FROM quiz_results WHERE user_id=? AND total>0");
 $avgQ->execute([$uid]);$avg=$avgQ->fetchColumn();
 
-$dueCount=$pdo->prepare("SELECT COUNT(*) FROM review_schedule WHERE user_id=? AND next_review_date<=CURDATE()");
+$dueCount=$pdo->prepare("
+  SELECT COUNT(DISTINCT rs.lesson_id)
+  FROM review_schedule rs
+  WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
+    AND NOT EXISTS (
+      SELECT 1 FROM quiz_results qr
+      WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
+        AND qr.taken_at>=rs.next_review_date
+    )
+");
 $dueCount->execute([$uid]);$due=$dueCount->fetchColumn();
 
-// Streak (days with at least one quiz)
-$streak=$pdo->prepare("SELECT COUNT(DISTINCT DATE(taken_at)) FROM quiz_results WHERE user_id=? AND taken_at>=DATE_SUB(NOW(),INTERVAL 30 DAY)");
-$streak->execute([$uid]);$streakDays=$streak->fetchColumn();
+// Streak (consecutive days the signed-in user opened StudiMate)
+$streak=$pdo->prepare('SELECT activity_date FROM user_activity_days WHERE user_id=? ORDER BY activity_date DESC');
+$streak->execute([$uid]);
+$streakDays=0;
+$expectedActivityDate=date('Y-m-d');
+foreach($streak->fetchAll(PDO::FETCH_COLUMN) as $activityDate){
+  if($activityDate!==$expectedActivityDate)break;
+  $streakDays++;
+  $expectedActivityDate=date('Y-m-d',strtotime($expectedActivityDate.' -1 day'));
+}
 
 // Subjects with lesson count and avg score
 $subjects=$pdo->prepare("
@@ -31,38 +90,44 @@ $subjects->execute([$uid,$uid]);$subjectList=$subjects->fetchAll();
 
 // Upcoming reviews, grouped by subject (e.g. "ETHICS - 2 topics"); the earliest due date decides the badge.
 $upcoming=$pdo->prepare("
-  SELECT s.id AS subject_id,s.subject_name,s.color,COUNT(*) AS topic_count,MIN(rs.next_review_date) AS next_review_date
+  SELECT s.id AS subject_id,s.subject_name,s.color,COUNT(DISTINCT rs.lesson_id) AS topic_count,MIN(rs.next_review_date) AS next_review_date
   FROM review_schedule rs
   JOIN lessons l ON rs.lesson_id=l.id
   JOIN subjects s ON l.subject_id=s.id
-  WHERE rs.user_id=? GROUP BY s.id,s.subject_name,s.color ORDER BY next_review_date ASC,s.subject_name ASC LIMIT 5
+  WHERE rs.user_id=?
+    AND NOT EXISTS (
+      SELECT 1 FROM quiz_results qr
+      WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
+        AND qr.taken_at>=rs.next_review_date
+    )
+  GROUP BY s.id,s.subject_name,s.color
+  ORDER BY next_review_date ASC,s.subject_name ASC LIMIT 5
 ");
 $upcoming->execute([$uid]);$reviews=$upcoming->fetchAll();
 $upcomingTopics=array_sum(array_map('intval',array_column($reviews,'topic_count')));
 
 // Reminders (respect the user's notification settings)
-$prefQ=$pdo->prepare("SELECT notif_reviews,notif_quizzes FROM users WHERE id=?");
+$prefQ=$pdo->prepare("SELECT notif_reviews FROM users WHERE id=?");
 $prefQ->execute([$uid]);
-$prefs=$prefQ->fetch()?:['notif_reviews'=>1,'notif_quizzes'=>0];
+$prefs=$prefQ->fetch()?:['notif_reviews'=>1];
 $dueList=[];
 if($due>0&&!empty($prefs['notif_reviews'])){
   $dl=$pdo->prepare("
-    SELECT l.id AS lesson_id,l.title,s.subject_name,rs.next_review_date
+    SELECT l.id AS lesson_id,l.title,s.subject_name,MIN(rs.next_review_date) AS next_review_date
     FROM review_schedule rs
     JOIN lessons l ON l.id=rs.lesson_id
     JOIN subjects s ON s.id=l.subject_id
     WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
-    ORDER BY rs.next_review_date ASC LIMIT 3
+      AND NOT EXISTS (
+        SELECT 1 FROM quiz_results qr
+        WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
+          AND qr.taken_at>=rs.next_review_date
+      )
+    GROUP BY l.id,l.title,s.subject_name
+    ORDER BY next_review_date ASC LIMIT 3
   ");
   $dl->execute([$uid]);$dueList=$dl->fetchAll();
 }
-$noQuizToday=false;
-if(!empty($prefs['notif_quizzes'])){
-  $qt=$pdo->prepare("SELECT COUNT(*) FROM quiz_results WHERE user_id=? AND DATE(taken_at)=CURDATE()");
-  $qt->execute([$uid]);
-  $noQuizToday=((int)$qt->fetchColumn()===0);
-}
-
 $hour=(int)date('G');
 $greet=$hour<12?'Good morning':($hour<18?'Good afternoon':'Good evening');
 $firstName=explode(' ',$_SESSION['user_name'])[0];
@@ -95,12 +160,6 @@ include 'includes/sidebar.php';
     </div>
   </div>
   <?php endif;?>
-  <?php if($noQuizToday):?>
-  <div class="alert alert-info mb-4" role="status">
-    <i class="fas fa-lightbulb"></i>
-    <div>You haven't taken a quiz today. <a href="modules/ai_tools.php" style="color:inherit;font-weight:700;text-decoration:underline">Generate a quiz</a> to keep your streak going.</div>
-  </div>
-  <?php endif;?>
 <?php $dashboardAlerts=ob_get_clean();ob_start();?>
   <!-- HERO BANNER -->
   <div class="hero-banner mb-6">
@@ -110,6 +169,52 @@ include 'includes/sidebar.php';
       <?php if($due>0):?><?=$due?> review<?=$due>1?'s':''?> due today &middot; <?php endif;?>
       <?=$upcomingTopics?> upcoming scheduled
     </div>
+    <?php if($profileSetupRequired):?>
+    <button type="button" class="profile-setup-trigger" data-profile-setup-open>
+      <i class="fas fa-user-circle" aria-hidden="true"></i>
+      <span><strong>Complete your profile</strong><small>Add your nickname, age, school, and course</small></span>
+      <i class="fas fa-arrow-right profile-setup-trigger-arrow" aria-hidden="true"></i>
+    </button>
+    <dialog class="profile-setup-dialog" id="profileSetupDialog" aria-labelledby="profileSetupTitle" <?=$profileSetupError?'data-open-on-load="true"':''?>>
+      <div class="modal-header">
+        <div>
+          <h3 id="profileSetupTitle">Set up your profile</h3>
+          <p class="profile-setup-dialog-subtitle">A few details before you get started.</p>
+        </div>
+        <button type="button" class="modal-close" data-profile-setup-close aria-label="Close profile setup">
+          <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form method="POST">
+        <input type="hidden" name="action" value="complete_profile_setup">
+        <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+        <div class="modal-body">
+          <?php if($profileSetupError):?>
+          <div class="alert alert-danger" role="alert"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($profileSetupError)?></div>
+          <?php endif;?>
+          <div class="form-group">
+            <label for="profileSetupNickname">Nickname</label>
+            <input id="profileSetupNickname" type="text" name="nickname" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['nickname'])?>" maxlength="50" autocomplete="nickname" required>
+          </div>
+          <div class="form-group">
+            <label for="profileSetupAge">Age</label>
+            <input id="profileSetupAge" type="number" name="age" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['age'])?>" min="5" max="120" required>
+          </div>
+          <div class="form-group">
+            <label for="profileSetupSchool">School</label>
+            <input id="profileSetupSchool" type="text" name="school" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['school'])?>" maxlength="150" autocomplete="organization" required>
+          </div>
+          <div class="form-group">
+            <label for="profileSetupCourse">Course</label>
+            <input id="profileSetupCourse" type="text" name="course" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['course'])?>" maxlength="150" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary btn-pill">Save Profile</button>
+        </div>
+      </form>
+    </dialog>
+    <?php endif;?>
     <a href="modules/schedule.php" class="hero-btn">View schedule <i class="fas fa-arrow-right"></i></a>
   </div>
 <?php $dashboardBanner=ob_get_clean();ob_start();?>
@@ -152,36 +257,35 @@ include 'includes/sidebar.php';
     </div>
   </div>
   <?php else:?>
-  <div class="subjects-grid mb-6">
+  <div class="subjects-grid dashboard-subjects-grid mb-6" role="region" aria-label="My subjects">
     <?php
     $icons=['📘','📗','📕','📙','📓','📔'];
     foreach($subjectList as $i=>$s):
       $pct=(int)$s['avg_pct'];
+      $icon=$s['icon']??$icons[$i%count($icons)];
       $timeAgo='';
       if($s['last_activity']){
         $diff=time()-strtotime($s['last_activity']);
         $timeAgo=$diff<3600?'Just now':($diff<86400?round($diff/3600).'h ago':($diff<172800?'Yesterday':date('M d',strtotime($s['last_activity']))));
       }
     ?>
-    <a href="modules/lessons.php?subject_id=<?=$s['id']?>" class="subject-card">
-      <div class="subject-card-top" style="background:<?=htmlspecialchars($s['color'])?>"></div>
+    <a href="modules/lessons.php?subject_id=<?=$s['id']?>" class="subject-card" style="--subject-color:<?=htmlspecialchars($s['color'],ENT_QUOTES)?>">
       <div class="subject-card-body">
         <div class="subject-card-row">
-          <div>
+          <div class="subject-card-icon" aria-hidden="true"><?=$icon?></div>
+          <div class="dashboard-subject-main">
             <div class="subject-card-code"><?=htmlspecialchars($s['subject_code']??'')?></div>
             <div class="subject-card-name"><?=htmlspecialchars($s['subject_name'])?></div>
           </div>
-          <div class="subject-card-icon"><?=$icons[$i%count($icons)]?></div>
         </div>
-        <div class="subject-card-topics"><?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?></div>
+        <div class="subject-card-topics">
+          <?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?>
+          <span aria-hidden="true">·</span>
+          <?=$timeAgo?'Studied '.htmlspecialchars($timeAgo):'Not started'?>
+        </div>
+        <div class="subject-card-progress-heading"><span>Progress</span><strong><?=$pct?>%</strong></div>
         <div class="subject-card-progress">
-          <div class="subject-card-fill" style="width:<?=$pct?>%;background:<?=htmlspecialchars($s['color'])?>"></div>
-        </div>
-        <div class="subject-card-footer">
-          <span class="subject-card-pct"><?=$pct?>%</span>
-          <?php if($timeAgo):?>
-          <span class="subject-card-time"><i class="fas fa-clock"></i><?=$timeAgo?></span>
-          <?php endif;?>
+          <div class="subject-card-fill" style="width:<?=$pct?>%"></div>
         </div>
       </div>
     </a>

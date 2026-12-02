@@ -24,8 +24,15 @@ See [docs/README.md](docs/README.md) for the documentation index.
 
 1. Start Apache and MySQL in the XAMPP Control Panel.
 2. Create the database by importing `database/schema.sql` in phpMyAdmin. For an existing
-   database, run the needed scripts in `database/migrations/` from the project root. For older
-   databases with non-incrementing subject, lesson, or lesson-support IDs, run
+   database, run `php database/migrations/migrate_profile_setup.php` and
+   `php database/migrations/migrate_account_activity_streak.php` from the project root. If quiz
+   retake columns are not already installed, run
+   `php database/migrations/migrate_quiz_retake.php` first, then run
+   `php database/migrations/migrate_quiz_retake_day_based.php`. Apply any other needed scripts
+   in `database/migrations/`. For existing microlearning tables, run
+   `php database/migrations/migrate_microlearning.php` to remove duplicate lesson units and
+   enforce one saved set per lesson version. For older databases with non-incrementing subject,
+   lesson, or lesson-support IDs, run
    `php database/migrations/repair_subject_lesson_ids.php` once.
 3. Check the local database settings in `config/db.php`.
 4. Copy `.env.example` to `.env` and set the API or email values needed for your installation.
@@ -35,6 +42,11 @@ See [docs/README.md](docs/README.md) for the documentation index.
    application routes; do not remove its access-denial rules.
 7. Open `http://localhost/studimate-main/` in your browser.
 
+New student accounts see a profile setup prompt in the dashboard greeting banner. Completing
+the nickname, age, school, and course fields unlocks the rest of the student pages.
+Choose a coordinated pastel color palette in Profile → Appearance; the selection is saved in
+the current browser and works with either light or dark mode.
+
 To run the email reminder job manually:
 
 ```powershell
@@ -42,7 +54,8 @@ C:\xampp\php\php.exe C:\xampp\htdocs\studimate-main\cron\send_reminders.php --dr
 ```
 
 Remove `--dry-run` when you intend to send messages. Schedule the command with Windows Task
-Scheduler if reminders should run automatically.
+Scheduler if reminders should run automatically; see
+[email reminder setup](docs/setup/README-email-reminders.md) for the daily task configuration.
 
 ## Tests
 

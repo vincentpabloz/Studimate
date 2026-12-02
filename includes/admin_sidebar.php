@@ -16,8 +16,13 @@ $_adminItems = [
 <div class="app-layout">
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
-    <div class="sidebar-logo-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></div>
-    <h1>StudiMate <span style="font-size:0.62rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7;display:block;margin-top:2px">Admin</span></h1>
+    <div class="sidebar-logo-brand">
+      <div class="brand-logo" role="img" aria-label="StudiMate">
+        <img class="brand-logo-light" src="<?= htmlspecialchars(($base ?? '') . 'assets/images/studimate-logo-horizontal-light.png') ?>" alt="">
+        <img class="brand-logo-dark" src="<?= htmlspecialchars(($base ?? '') . 'assets/images/studimate-logo-horizontal-dark.png') ?>" alt="">
+      </div>
+      <span class="sidebar-brand-role">Admin</span>
+    </div>
     <button type="button" class="sidebar-back-button" id="sidebarBackButton" aria-label="Back to page" title="Back">
       <i class="fas fa-arrow-left" aria-hidden="true"></i>
     </button>

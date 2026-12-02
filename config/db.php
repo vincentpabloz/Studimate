@@ -16,10 +16,11 @@ try {
 // Runs on every web request for a signed-in user:
 //  1. a deactivated account is signed out on its next request;
 //  2. the role is re-read from the database, so promoting or demoting someone takes effect without a new login;
-//  3. administrators only get the admin pages and are sent there if they open a student page.
+//  3. new students are directed to the dashboard profile prompt until setup is complete;
+//  4. administrators only get the admin pages and are sent there if they open a student page.
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['user_id'])) {
     try {
-        $activeCheck = $pdo->prepare('SELECT is_active, role, must_change_password FROM users WHERE id = ?');
+        $activeCheck = $pdo->prepare('SELECT is_active, role, must_change_password, profile_completed FROM users WHERE id = ?');
         $activeCheck->execute([(int)$_SESSION['user_id']]);
         $activeRow = $activeCheck->fetch();
         $docRoot = rtrim(str_replace('\\', '/', (string)($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
@@ -32,6 +33,16 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SE
             exit;
         }
         if ($activeRow !== false) {
+            try {
+                $activity = $pdo->prepare('
+                    INSERT INTO user_activity_days (user_id, activity_date)
+                    VALUES (?, CURDATE())
+                    ON DUPLICATE KEY UPDATE activity_date = CURDATE()
+                ');
+                $activity->execute([(int)$_SESSION['user_id']]);
+            } catch (PDOException $activityError) {
+                error_log('Daily account activity recording failed: ' . $activityError->getMessage());
+            }
             $_SESSION['user_role'] = $activeRow['role'];
             $_SESSION['password_change_required'] = (int)$activeRow['must_change_password'] === 1;
             $adminOnlyPages = ['admin.php', 'admin_health.php', 'admin_users.php', 'admin_profile.php', 'admin_activity.php', 'admin_trends.php'];
@@ -39,6 +50,10 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SE
             $thisPage = basename((string)($_SERVER['PHP_SELF'] ?? ''));
             if ($_SESSION['password_change_required'] && !in_array($thisPage, ['change_temporary_password.php', 'logout.php'], true)) {
                 header('Location: ' . $webRoot . '/change_temporary_password.php');
+                exit;
+            }
+            if ($activeRow['role'] === 'student' && !(int)$activeRow['profile_completed'] && !in_array($thisPage, ['dashboard.php', 'logout.php'], true)) {
+                header('Location: ' . $webRoot . '/dashboard.php');
                 exit;
             }
             if ($activeRow['role'] === 'admin' && !in_array($thisPage, array_merge($adminOnlyPages, $publicPages), true)) {

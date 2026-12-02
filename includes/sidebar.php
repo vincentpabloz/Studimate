@@ -3,22 +3,53 @@ function isActive($pages){return in_array(basename($_SERVER['PHP_SELF']),(array)
 $_initial = strtoupper(substr($_SESSION['user_name']??'S',0,1));
 $_isSubjectsPage = basename($_SERVER['PHP_SELF']) === 'subjects.php';
 $_notifCount = 0;
+$_notifItems = [];
 if(isset($pdo,$_SESSION['user_id'])){
-  $nc=$pdo->prepare("SELECT COUNT(*) FROM review_schedule WHERE user_id=? AND next_review_date<=CURDATE()");
+  $nc=$pdo->prepare("
+    SELECT COUNT(DISTINCT rs.lesson_id)
+    FROM review_schedule rs
+    WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
+      AND NOT EXISTS (
+        SELECT 1 FROM quiz_results qr
+        WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
+          AND qr.taken_at>=rs.next_review_date
+      )
+  ");
   $nc->execute([$_SESSION['user_id']]);
   $_notifCount=(int)$nc->fetchColumn();
   // Respect the "Review reminders" setting from the Profile page.
   $np=$pdo->prepare("SELECT notif_reviews FROM users WHERE id=?");
   $np->execute([$_SESSION['user_id']]);
   $_pref=$np->fetchColumn();
-  if($_pref!==false&&!(int)$_pref)$_notifCount=0;
+  if($_pref!==false&&!(int)$_pref){
+    $_notifCount=0;
+  }elseif($_notifCount>0){
+    $notifications=$pdo->prepare("
+      SELECT l.id AS lesson_id,l.title,s.subject_name,MIN(rs.next_review_date) AS due_date
+      FROM review_schedule rs
+      JOIN lessons l ON l.id=rs.lesson_id
+      JOIN subjects s ON s.id=l.subject_id
+      WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
+        AND NOT EXISTS (
+          SELECT 1 FROM quiz_results qr
+          WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
+            AND qr.taken_at>=rs.next_review_date
+        )
+      GROUP BY l.id,l.title,s.subject_name
+      ORDER BY due_date ASC,l.title ASC LIMIT 8
+    ");
+    $notifications->execute([$_SESSION['user_id']]);
+    $_notifItems=$notifications->fetchAll();
+  }
 }
 ?>
 <div class="app-layout<?= $_isSubjectsPage ? ' subjects-page-layout' : '' ?>">
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
-    <div class="sidebar-logo-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
-    <h1>StudiMate</h1>
+    <div class="brand-logo" role="img" aria-label="StudiMate">
+      <img class="brand-logo-light" src="<?= htmlspecialchars(($base ?? '') . 'assets/images/studimate-logo-horizontal-light.png') ?>" alt="">
+      <img class="brand-logo-dark" src="<?= htmlspecialchars(($base ?? '') . 'assets/images/studimate-logo-horizontal-dark.png') ?>" alt="">
+    </div>
     <button type="button" class="sidebar-back-button" id="sidebarBackButton" aria-label="Back to page" title="Back">
       <i class="fas fa-arrow-left" aria-hidden="true"></i>
     </button>
@@ -99,10 +130,44 @@ if(isset($pdo,$_SESSION['user_id'])){
     <button type="button" class="topbar-icon-btn topbar-theme-toggle theme-toggle" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
       <span data-theme-icon aria-hidden="true">☾</span>
     </button>
-    <button class="topbar-icon-btn" onclick="window.location='<?=$base??''?>modules/schedule.php'" title="Reviews due">
-      <i class="fas fa-bell"></i>
-      <?php if($_notifCount>0):?><span class="notif-badge"><?=$_notifCount?></span><?php endif;?>
-    </button>
+    <div class="notification-menu" data-notification-menu>
+      <button type="button" class="topbar-icon-btn" data-notification-toggle aria-label="Notifications" aria-expanded="false" aria-controls="notificationsPanel">
+        <i class="fas fa-bell" aria-hidden="true"></i>
+        <?php if($_notifCount>0):?><span class="notif-badge"><?=$_notifCount>99?'99+':$_notifCount?></span><?php endif;?>
+      </button>
+      <section class="notification-panel" id="notificationsPanel" data-notification-panel aria-labelledby="notificationsTitle" hidden>
+        <div class="notification-panel-header">
+          <h2 id="notificationsTitle">Notifications</h2>
+          <a href="<?=$base??''?>modules/schedule.php">See all</a>
+        </div>
+        <div class="notification-panel-section">
+          <span>Due reviews</span>
+          <?php if($_notifCount>0):?><span class="notification-panel-count"><?=$_notifCount?></span><?php endif;?>
+        </div>
+        <div class="notification-list">
+          <?php if($_notifItems):?>
+          <?php foreach($_notifItems as $_notification):
+            $_overdue=strtotime($_notification['due_date'])<strtotime('today');?>
+          <a class="notification-item" href="<?=$base??''?>modules/study.php?lesson_id=<?=(int)$_notification['lesson_id']?>&amp;tab=explanation">
+            <span class="notification-item-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
+            <span class="notification-item-copy">
+              <strong><?=htmlspecialchars($_notification['title'])?></strong>
+              <span><?=htmlspecialchars($_notification['subject_name'])?></span>
+              <small><?=$_overdue?'Overdue':'Due today'?> · <?=htmlspecialchars(date('M j',strtotime($_notification['due_date'])))?></small>
+            </span>
+            <i class="fas fa-chevron-right notification-item-arrow" aria-hidden="true"></i>
+          </a>
+          <?php endforeach;?>
+          <?php else:?>
+          <div class="notification-empty">
+            <i class="fas fa-check-circle" aria-hidden="true"></i>
+            <span>You're all caught up.</span>
+          </div>
+          <?php endif;?>
+        </div>
+        <a class="notification-panel-footer" href="<?=$base??''?>modules/schedule.php">Open review schedule</a>
+      </section>
+    </div>
     <a href="<?=$base??''?>modules/profile.php" class="topbar-avatar" title="Profile">
       <?=htmlspecialchars($_initial)?>
     </a>

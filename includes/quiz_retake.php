@@ -18,6 +18,14 @@ function quizRetakeDays(int $score, int $total): int
     return $days;
 }
 
+function quizRetakeAvailableAt(DateTimeImmutable $completedAt, int $days): string
+{
+    return $completedAt
+        ->setTime(0, 0)
+        ->modify('+' . $days . ' days')
+        ->format('Y-m-d H:i:s');
+}
+
 function quizAttemptStatus(PDO $pdo, int $userId, int $lessonId, int $limit = 5): array
 {
     $limit = max(1, min(10, $limit));
@@ -42,7 +50,7 @@ function quizAttemptStatus(PDO $pdo, int $userId, int $lessonId, int $limit = 5)
             'completed_at' => $attempt['completed_at'],
             'completed_label' => date('M j, Y g:i A', strtotime($attempt['completed_at'])),
             'next_retake_at' => $attempt['next_retake_at'],
-            'next_retake_label' => date('M j, Y g:i A', strtotime($attempt['next_retake_at'])),
+            'next_retake_label' => date('M j, Y', strtotime($attempt['next_retake_at'])),
             'days' => $days,
             'rule_message' => 'Score ' . (int)round((float)$attempt['percentage']) . '% -> next retake in ' . $days . ' ' . ($days === 1 ? 'day' : 'days'),
             'remaining_seconds' => (int)$attempt['remaining_seconds'],

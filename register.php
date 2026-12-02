@@ -1,6 +1,7 @@
 <?php
 session_start();
 if(isset($_SESSION['user_id'])){header("Location: dashboard.php");exit;}
+$publicPage='signup';
 require 'config/db.php';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
@@ -22,7 +23,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $chk=$pdo->prepare("SELECT id FROM users WHERE email=?");$chk->execute([$email]);
     if($chk->rowCount()>0){$error='This email is already registered.';}
     else{
-      $ins=$pdo->prepare("INSERT INTO users (name,email,password) VALUES (?,?,?)");
+      $ins=$pdo->prepare("INSERT INTO users (name,email,password,profile_completed) VALUES (?,?,?,0)");
       $ins->execute([$name,$email,password_hash($pass,PASSWORD_DEFAULT)]);
       $success='Account created! You can now log in.';
     }
@@ -34,94 +35,82 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StudiMate – Create Account</title>
+<title>StudiMate – Sign Up</title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">
+<link rel="stylesheet" href="assets/css/landing.css?v=<?=filemtime(__DIR__ . '/assets/css/landing.css')?>">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
-<div class="auth-page">
-  <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
-    <span data-theme-icon aria-hidden="true">☾</span>
-    <span data-theme-label>Dark mode</span>
-  </button>
-  <div class="auth-brand">
-    <div class="auth-brand-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
-    <h1>StudiMate</h1>
-  </div>
+<div class="public-auth-shell">
+  <?php include 'includes/public_header.php'; ?>
+  <div class="auth-page auth-main">
+  <div class="auth-layout">
+    <div class="auth-form-column">
+      <div class="auth-card">
+        <div class="brand-logo auth-form-brand" role="img" aria-label="StudiMate">
+          <img class="brand-logo-light" src="assets/images/studimate-logo-horizontal-light.png" alt="">
+          <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
+        </div>
+        <div class="auth-card-title">Sign up</div>
+        <div class="auth-card-sub" style="color:var(--text-mid)">Start your AI study journey</div>
 
-  <div class="auth-card">
-    <div class="auth-card-title">Create account</div>
-    <div class="auth-card-sub" style="color:var(--text-mid)">Start your AI study journey</div>
+        <?php if($error):?>
+        <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($error)?></div>
+        <?php endif;?>
+        <?php if($success):?>
+        <div class="alert alert-success"><i class="fas fa-check-circle"></i><?=htmlspecialchars($success)?></div>
+        <?php endif;?>
 
-    <div class="auth-tabs" style="margin-top:14px">
-      <a href="index.php">Log In</a>
-      <a href="register.php" class="active">Register</a>
+        <form method="POST" id="registerForm" novalidate>
+          <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="name" class="form-control" placeholder="Alex Johnson"
+                   value="<?=htmlspecialchars($_POST['name']??'')?>" autocomplete="name">
+            <div class="field-error"></div>
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" class="form-control" placeholder="alex@university.edu"
+                   value="<?=htmlspecialchars($_POST['email']??'')?>" autocomplete="email">
+            <div class="field-error"></div>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <div style="position:relative">
+              <input type="password" name="password" id="pw" class="form-control" placeholder="••••••••"
+                     autocomplete="new-password" oninput="checkStrength(this)">
+              <button type="button" onclick="togglePw('pw',this)"
+                style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
+                <i class="fas fa-eye"></i>
+              </button>
+            </div>
+            <div style="margin-top:6px;height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+              <div id="pwBar" style="height:100%;width:0;border-radius:2px;transition:all 0.3s"></div>
+            </div>
+            <div id="pwLbl" style="font-size:0.68rem;color:var(--text-light);margin-top:2px;font-weight:600;padding-left:2px"></div>
+            <div class="field-error"></div>
+          </div>
+          <div class="form-group">
+            <label>Confirm Password</label>
+            <div style="position:relative">
+              <input type="password" name="confirm_password" id="pw2" class="form-control" placeholder="••••••••" autocomplete="new-password">
+              <button type="button" onclick="togglePw('pw2',this)"
+                style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
+                <i class="fas fa-eye"></i>
+              </button>
+            </div>
+            <div class="field-error"></div>
+          </div>
+          <button type="submit" class="btn btn-primary">Sign up</button>
+        </form>
+      </div>
     </div>
-
-    <?php if($error):?>
-    <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($error)?></div>
-    <?php endif;?>
-    <?php if($success):?>
-    <div class="alert alert-success"><i class="fas fa-check-circle"></i><?=htmlspecialchars($success)?></div>
-    <?php endif;?>
-
-    <form method="POST" id="registerForm" novalidate>
-      <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
-      <div class="form-group">
-        <label>Full Name</label>
-        <input type="text" name="name" class="form-control" placeholder="Alex Johnson"
-               value="<?=htmlspecialchars($_POST['name']??'')?>" autocomplete="name">
-        <div class="field-error"></div>
-      </div>
-      <div class="form-group">
-        <label>Email</label>
-        <input type="email" name="email" class="form-control" placeholder="alex@university.edu"
-               value="<?=htmlspecialchars($_POST['email']??'')?>" autocomplete="email">
-        <div class="field-error"></div>
-      </div>
-      <div class="form-group">
-        <label>Password</label>
-        <div style="position:relative">
-          <input type="password" name="password" id="pw" class="form-control" placeholder="••••••••"
-                 autocomplete="new-password" oninput="checkStrength(this)">
-          <button type="button" onclick="togglePw('pw',this)"
-            style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
-            <i class="fas fa-eye"></i>
-          </button>
-        </div>
-        <div style="margin-top:6px;height:4px;background:var(--border);border-radius:2px;overflow:hidden">
-          <div id="pwBar" style="height:100%;width:0;border-radius:2px;transition:all 0.3s"></div>
-        </div>
-        <div id="pwLbl" style="font-size:0.68rem;color:var(--text-light);margin-top:2px;font-weight:600;padding-left:2px"></div>
-        <div class="field-error"></div>
-      </div>
-      <div class="form-group">
-        <label>Confirm Password</label>
-        <div style="position:relative">
-          <input type="password" name="confirm_password" id="pw2" class="form-control" placeholder="••••••••" autocomplete="new-password">
-          <button type="button" onclick="togglePw('pw2',this)"
-            style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
-            <i class="fas fa-eye"></i>
-          </button>
-        </div>
-        <div class="field-error"></div>
-      </div>
-      <button type="submit" class="btn btn-primary">Create Account</button>
-    </form>
-
-    <p class="text-center text-sm mt-4" style="color:var(--text-mid)">
-      Have an account? <a href="index.php" style="font-weight:700;color:var(--text-dark)">Log in</a>
-    </p>
+    <?php include 'includes/auth_showcase.php'; ?>
   </div>
-
-  <div class="auth-features" style="max-width:420px;width:100%;margin-top:12px">
-    <div class="auth-feature"><span><i data-lucide="brain" aria-hidden="true"></i></span>AI Quizzes</div>
-    <div class="auth-feature"><span><i data-lucide="playing-card" aria-hidden="true"></i></span>Flashcards</div>
-    <div class="auth-feature"><span><i data-lucide="chart-no-axes-column-increasing" aria-hidden="true"></i></span>Analytics</div>
   </div>
 </div>
-<script src="https://unpkg.com/lucide@1.56.0"></script>
-<script>lucide.createIcons();</script>
 <script src="assets/js/main.js"></script>
+<script src="assets/js/auth-slideshow.js?v=<?=filemtime(__DIR__ . '/assets/js/auth-slideshow.js')?>"></script>
 </body></html>

@@ -52,14 +52,16 @@ if ($reset && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <span data-theme-label>Dark mode</span>
   </button>
   <div class="auth-brand">
-    <div class="auth-brand-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
-    <h1>StudiMate</h1>
+    <div class="brand-logo" role="img" aria-label="StudiMate">
+      <img class="brand-logo-light" src="assets/images/studimate-logo-horizontal-light.png" alt="">
+      <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
+    </div>
   </div>
   <div class="auth-card">
     <?php if ($done): ?>
       <div class="auth-card-title">Password updated</div>
       <div class="alert alert-success"><i class="fas fa-check-circle"></i>You can now log in with your new password.</div>
-      <a href="index.php" class="btn btn-primary" style="display:block;text-align:center">Go to log in</a>
+      <a href="index.php?view=login" class="btn btn-primary" style="display:block;text-align:center">Go to log in</a>
     <?php elseif (!$reset): ?>
       <div class="auth-card-title">Link not valid</div>
       <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i>This reset link is invalid, expired, or already used.</div>

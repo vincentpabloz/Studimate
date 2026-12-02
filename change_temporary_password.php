@@ -1,7 +1,7 @@
 <?php
 session_start();
 if (empty($_SESSION['user_id'])) {
-    header('Location: index.php');
+    header('Location: index.php?view=login');
     exit;
 }
 require 'config/db.php';
@@ -51,7 +51,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <span data-theme-icon aria-hidden="true">☾</span>
     <span data-theme-label>Dark mode</span>
   </button>
-  <div class="auth-brand"><h1>StudiMate</h1></div>
+  <div class="auth-brand">
+    <div class="brand-logo" role="img" aria-label="StudiMate">
+      <img class="brand-logo-light" src="assets/images/studimate-logo-horizontal-light.png" alt="">
+      <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
+    </div>
+  </div>
   <div class="auth-card">
     <div class="auth-card-title">Choose a new password</div>
     <div class="auth-card-sub">You must change your temporary password to continue.</div>

@@ -37,7 +37,7 @@ include '../includes/header.php';
 include '../includes/sidebar.php';
 ?>
 
-<div class="page-body">
+<div class="page-body recommendations-page">
 
   <?php if(!empty($overdueList)):?>
   <div class="alert alert-danger mb-4">

@@ -575,28 +575,30 @@ function initSidebarToggle(){
   const toggle=document.getElementById('sidebarToggle');
   const backButton=document.getElementById('sidebarBackButton');
   const overlay=document.getElementById('sidebarOverlay');
-  if(!sidebar||!toggle||!overlay)return;
+  if(!sidebar)return;
   const isMobile=()=>window.matchMedia('(max-width: 900px)').matches;
   const setOpen=open=>{
     sidebar.classList.toggle('is-open',open);
-    overlay.classList.toggle('is-visible',open&&isMobile());
+    if(overlay)overlay.classList.toggle('is-visible',open&&isMobile());
     document.body.classList.toggle('sidebar-open',open&&isMobile());
-    toggle.setAttribute('aria-expanded',open?'true':'false');
-    toggle.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu');
+    if(toggle){
+      toggle.setAttribute('aria-expanded',open?'true':'false');
+      toggle.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu');
+    }
   };
-  toggle.addEventListener('click',()=>setOpen(!sidebar.classList.contains('is-open')));
+  if(toggle)toggle.addEventListener('click',()=>setOpen(!sidebar.classList.contains('is-open')));
   if(backButton)backButton.addEventListener('click',()=>{
     setOpen(false);
-    toggle.focus();
+    if(toggle)toggle.focus();
   });
-  overlay.addEventListener('click',()=>setOpen(false));
+  if(overlay)overlay.addEventListener('click',()=>setOpen(false));
   sidebar.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{
     if(isMobile()&&!link.hasAttribute('data-logout-confirm'))setOpen(false);
   }));
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&sidebar.classList.contains('is-open')){
       setOpen(false);
-      toggle.focus();
+      if(toggle)toggle.focus();
     }
   });
   window.addEventListener('resize',()=>{if(!isMobile())setOpen(false)});
@@ -727,13 +729,95 @@ function initSubjectDeleteConfirmation(){
   });
 }
 
-// ---- INIT ----
-document.addEventListener('DOMContentLoaded',()=>{
+function initProfileSetupDialog(){
+  const dialog=document.getElementById('profileSetupDialog');
+  const trigger=document.querySelector('[data-profile-setup-open]');
+  if(!dialog||!trigger)return;
+  const closeButton=dialog.querySelector('[data-profile-setup-close]');
+  trigger.addEventListener('click',()=>dialog.showModal());
+  if(closeButton)closeButton.addEventListener('click',()=>dialog.close());
+  if(dialog.dataset.openOnLoad==='true')dialog.showModal();
+}
+
+function initNotificationPopover(){
+  const menu=document.querySelector('[data-notification-menu]');
+  if(!menu)return;
+  const toggle=menu.querySelector('[data-notification-toggle]');
+  const panel=menu.querySelector('[data-notification-panel]');
+  if(!toggle||!panel)return;
+  const setOpen=open=>{
+    panel.hidden=!open;
+    toggle.setAttribute('aria-expanded',open?'true':'false');
+  };
+  toggle.addEventListener('click',()=>setOpen(panel.hidden));
+  document.addEventListener('click',event=>{
+    if(!menu.contains(event.target))setOpen(false);
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!panel.hidden){
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+}
+
+function initScheduleDayDetails(){
+  const calendar=document.querySelector('.calendar');
+  const details=calendar?calendar.querySelector('#calDayDetails'):null;
+  if(!calendar||!details)return;
+  const days=[...calendar.querySelectorAll('.cal-day-button')];
+  const heading=details.querySelector('#calDayDetailsTitle');
+  const list=details.querySelector('#calDayDetailsList');
+  const hideDetails=()=>{
+    details.hidden=true;
+    days.forEach(day=>day.setAttribute('aria-expanded','false'));
+  };
+  const showDetails=day=>{
+    days.forEach(item=>item.setAttribute('aria-expanded',item===day?'true':'false'));
+    heading.textContent=day.dataset.scheduleDateLabel;
+    list.replaceChildren();
+    const lessons=JSON.parse(day.dataset.scheduleLessons||'[]');
+    if(!lessons.length){
+      const empty=document.createElement('li');
+      empty.className='cal-day-details-empty';
+      empty.textContent='No lessons scheduled for this date.';
+      list.appendChild(empty);
+    }else{
+      lessons.forEach(lesson=>{
+        const item=document.createElement('li');
+        const link=document.createElement('a');
+        link.href=`study.php?lesson_id=${encodeURIComponent(lesson.lesson_id)}&tab=quiz`;
+        link.textContent=lesson.title;
+        const subject=document.createElement('span');
+        subject.textContent=lesson.subject_name;
+        item.append(link,subject);
+        list.appendChild(item);
+      });
+    }
+    details.hidden=false;
+  };
+  days.forEach(day=>{
+    day.addEventListener('mouseenter',()=>showDetails(day));
+    day.addEventListener('focus',()=>showDetails(day));
+    day.addEventListener('click',()=>showDetails(day));
+  });
+  document.addEventListener('click',event=>{
+    if(!details.hidden&&!details.contains(event.target)&&!event.target.closest('.cal-day-button'))hideDetails();
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!details.hidden)hideDetails();
+  });
+}
+
+function initMain(){
   initColorPicker();
   initSidebarToggle();
   initLogoutConfirmation();
   initSubjectActionMenus();
   initSubjectDeleteConfirmation();
+  initScheduleDayDetails();
+  initProfileSetupDialog();
+  initNotificationPopover();
   const lf=document.getElementById('loginForm');
   if(lf)lf.addEventListener('submit',e=>{if(!validateLogin(lf))e.preventDefault()});
   const rf=document.getElementById('registerForm');
@@ -742,8 +826,13 @@ document.addEventListener('DOMContentLoaded',()=>{
     const pw=rf.querySelector('[name="password"]');
     if(pw)pw.addEventListener('input',()=>checkStrength(pw));
   }
-  // Flashcard click to flip
   document.querySelectorAll('.fc-scene:not(.study-fc-scene)').forEach(s=>{
     s.addEventListener('click',()=>s.classList.toggle('flipped'));
   });
-});
+}
+
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',initMain,{once:true});
+}else{
+  initMain();
+}

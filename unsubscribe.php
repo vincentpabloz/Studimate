@@ -29,7 +29,12 @@ if ($valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
     <span data-theme-icon aria-hidden="true">☾</span>
     <span data-theme-label>Dark mode</span>
   </button>
-  <div class="auth-brand"><h1>StudiMate</h1></div>
+  <div class="auth-brand">
+    <div class="brand-logo" role="img" aria-label="StudiMate">
+      <img class="brand-logo-light" src="assets/images/studimate-logo-horizontal-light.png" alt="">
+      <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
+    </div>
+  </div>
   <div class="auth-card" style="max-width:420px;margin:auto;padding:24px">
     <?php if (!$valid): ?>
       <h2>Link not valid</h2>

@@ -257,7 +257,7 @@ include '../includes/sidebar.php';
         <div class="subject-lesson-info">
           <div style="font-size:0.86rem;font-weight:600;color:var(--text-dark)"><?=htmlspecialchars($l['title'])?></div>
           <div style="font-size:0.72rem;color:var(--text-light)">
-            <?=$l['attempts']?> quiz<?=$l['attempts']!=1?'zes':''?>
+            <?=$l['attempts']>0?'1 quiz':'0 quizzes'?>
             <?php if($firstScore!==null):?>
               &bull; First <?=$firstScore?>% &rarr; Latest <?=$latestScore?>%
               <?php if((int)$l['attempts']>1):?>

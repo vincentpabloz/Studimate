@@ -1,5 +1,7 @@
 (() => {
   const storageKey = 'studimate-theme';
+  const paletteStorageKey = 'studimate-palette';
+  const palettes = ['blue', 'lavender', 'mint', 'peach', 'rose'];
   const root = document.documentElement;
 
   function getSavedTheme() {
@@ -36,10 +38,29 @@
     });
   }
 
+  function getSavedPalette() {
+    try {
+      const palette = localStorage.getItem(paletteStorageKey);
+      return palettes.includes(palette) ? palette : 'blue';
+    } catch (error) {
+      return 'blue';
+    }
+  }
+
+  function applyPalette(palette) {
+    const selectedPalette = palettes.includes(palette) ? palette : 'blue';
+    root.dataset.palette = selectedPalette;
+    document.querySelectorAll('[data-theme-palette]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.themePalette === selectedPalette));
+    });
+  }
+
   applyTheme(getSavedTheme());
+  applyPalette(getSavedPalette());
 
   function initializeThemeToggles() {
     applyTheme(root.dataset.theme);
+    applyPalette(getSavedPalette());
     document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
       button.addEventListener('click', () => {
         const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -48,6 +69,18 @@
           localStorage.setItem(storageKey, theme);
         } catch (error) {
           // The current page still changes theme when storage is unavailable.
+        }
+      });
+    });
+    document.querySelectorAll('[data-theme-palette]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const palette = button.dataset.themePalette;
+        if (!palettes.includes(palette)) return;
+        applyPalette(palette);
+        try {
+          localStorage.setItem(paletteStorageKey, palette);
+        } catch (error) {
+          // The current page still changes palette when storage is unavailable.
         }
       });
     });

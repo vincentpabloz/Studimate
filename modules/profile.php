@@ -12,24 +12,25 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $action=$_POST['action']??'';
   if($action==='update_profile'){
     $name=trim($_POST['name']??'');
+    $nickname=trim($_POST['nickname']??'');
     $uni=trim($_POST['university']??'');
     $major=trim($_POST['major']??'');
     if(!$name){$msg='Name cannot be empty.';$msgType='danger';}
+    elseif(mb_strlen($nickname)>50){$msg='Nickname must be 50 characters or fewer.';$msgType='danger';}
     else{
-      $upd=$pdo->prepare("UPDATE users SET name=?,university=?,major=? WHERE id=?");
-      $upd->execute([$name,$uni,$major,$uid]);
-      $_SESSION['user_name']=$name;
+      $upd=$pdo->prepare("UPDATE users SET name=?,nickname=?,university=?,major=? WHERE id=?");
+      $upd->execute([$name,$nickname!==''?$nickname:null,$uni,$major,$uid]);
+      $_SESSION['user_name']=$nickname!==''?$nickname:$name;
       $msg='Profile updated successfully!';
-      $u['name']=$name;$u['university']=$uni;$u['major']=$major;
+      $u['name']=$name;$u['nickname']=$nickname;$u['university']=$uni;$u['major']=$major;
     }
   }
   if($action==='update_notifs'){
     $nr=isset($_POST['notif_reviews'])?1:0;
-    $nq=isset($_POST['notif_quizzes'])?1:0;
-    $upd=$pdo->prepare("UPDATE users SET notif_reviews=?,notif_quizzes=? WHERE id=?");
-    $upd->execute([$nr,$nq,$uid]);
+    $upd=$pdo->prepare("UPDATE users SET notif_reviews=? WHERE id=?");
+    $upd->execute([$nr,$uid]);
     $msg='Notification settings saved.';
-    $u['notif_reviews']=$nr;$u['notif_quizzes']=$nq;
+    $u['notif_reviews']=$nr;
   }
   if($action==='change_password'){
     $cur=$_POST['current_password']??'';
@@ -46,7 +47,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
 }
 
-$initial=strtoupper(substr($u['name'],0,1));
+$displayName=!empty($u['nickname'])?$u['nickname']:$u['name'];
+$initial=strtoupper(substr($displayName,0,1));
 $pageTitle='Profile – StudiMate';
 $topbarTitle='Profile';
 include '../includes/header.php';
@@ -63,7 +65,7 @@ include '../includes/sidebar.php';
   <div class="profile-card-top">
     <div class="profile-avatar-lg"><?=$initial?></div>
     <div>
-      <div class="profile-name"><?=htmlspecialchars($u['name'])?></div>
+      <div class="profile-name"><?=htmlspecialchars($displayName)?></div>
       <div class="profile-sub"><?=htmlspecialchars($u['major']??'')?><?=($u['major']&&$u['university'])?' · ':''?><?=htmlspecialchars($u['university']??'')?></div>
       <div class="profile-active">Active</div>
     </div>
@@ -79,6 +81,11 @@ include '../includes/sidebar.php';
           <label>Full Name</label>
           <input type="text" name="name" class="form-control form-control-flat"
                  value="<?=htmlspecialchars($u['name'])?>" required>
+        </div>
+        <div class="form-group">
+          <label>Nickname</label>
+          <input type="text" name="nickname" class="form-control form-control-flat"
+                 value="<?=htmlspecialchars($u['nickname']??'')?>" maxlength="50">
         </div>
         <div class="form-group">
           <label>Email</label>
@@ -103,6 +110,42 @@ include '../includes/sidebar.php';
     </div>
   </div>
 
+  <section class="profile-settings" aria-labelledby="profileSettingsTitle">
+    <div class="profile-settings-heading">
+      <h2 id="profileSettingsTitle">Settings</h2>
+      <p>Manage your appearance, notifications, and password.</p>
+    </div>
+
+  <!-- APPEARANCE -->
+  <div class="card mb-4">
+    <div class="card-header"><h3>Appearance</h3></div>
+    <div class="card-body">
+      <p class="theme-palette-description">Choose a coordinated pastel accent palette. Your light or dark mode preference stays separate.</p>
+      <div class="theme-palette-grid" role="group" aria-label="Color palette">
+        <button type="button" class="theme-palette-option" data-theme-palette="blue" aria-pressed="false">
+          <span class="theme-palette-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Blue Sky</span>
+        </button>
+        <button type="button" class="theme-palette-option" data-theme-palette="lavender" aria-pressed="false">
+          <span class="theme-palette-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Lavender</span>
+        </button>
+        <button type="button" class="theme-palette-option" data-theme-palette="mint" aria-pressed="false">
+          <span class="theme-palette-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Mint</span>
+        </button>
+        <button type="button" class="theme-palette-option" data-theme-palette="peach" aria-pressed="false">
+          <span class="theme-palette-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Peach</span>
+        </button>
+        <button type="button" class="theme-palette-option" data-theme-palette="rose" aria-pressed="false">
+          <span class="theme-palette-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>Rose</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- NOTIFICATIONS -->
   <div class="card mb-4">
     <div class="card-header"><h3>Notifications</h3></div>
@@ -112,20 +155,10 @@ include '../includes/sidebar.php';
         <div class="toggle-row">
           <div class="toggle-info">
             <h5>Review reminders</h5>
-            <p>When a review session is due</p>
+            <p>In-app alerts and daily email when a review is due</p>
           </div>
           <label class="toggle">
             <input type="checkbox" name="notif_reviews" <?=$u['notif_reviews']?'checked':''?> onchange="this.form.submit()">
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
-        <div class="toggle-row">
-          <div class="toggle-info">
-            <h5>Quiz suggestions</h5>
-            <p>AI-suggested quizzes</p>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" name="notif_quizzes" <?=$u['notif_quizzes']?'checked':''?> onchange="this.form.submit()">
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -155,6 +188,7 @@ include '../includes/sidebar.php';
       </form>
     </div>
   </div>
+  </section>
 
   <a href="../logout.php" class="btn btn-square" data-logout-confirm
      style="width:100%;background:#FEE2E2;color:#B91C1C;border:none;border-radius:var(--radius-sm);justify-content:center">

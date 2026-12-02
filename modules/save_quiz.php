@@ -92,17 +92,38 @@ if ($latest && (int)$latest['remaining_seconds'] > 0) {
 
 $percentage = ($score / $total) * 100;
 $days = quizRetakeDays($score, $total);
+$completedAt = new DateTimeImmutable();
+$nextRetakeAt = quizRetakeAvailableAt($completedAt, $days);
 $save = $pdo->prepare('
     INSERT INTO quiz_results (user_id,lesson_id,score,total,percentage,completed_at,next_retake_at)
-    VALUES (?,?,?,?,?,NOW(),DATE_ADD(NOW(), INTERVAL ? DAY))
+    VALUES (?,?,?,?,?,?,?)
 ');
-$save->execute([$uid, $lid, $score, $total, $percentage, $days]);
+$save->execute([
+    $uid,
+    $lid,
+    $score,
+    $total,
+    $percentage,
+    $completedAt->format('Y-m-d H:i:s'),
+    $nextRetakeAt,
+]);
 $schedule = $pdo->prepare('
-    INSERT INTO review_schedule (user_id,lesson_id,next_review_date,interval_days)
-    VALUES (?,?,DATE_ADD(CURRENT_DATE, INTERVAL ? DAY),?)
-    ON DUPLICATE KEY UPDATE next_review_date=VALUES(next_review_date),interval_days=VALUES(interval_days)
+    UPDATE review_schedule
+    SET next_review_date=DATE_ADD(CURRENT_DATE, INTERVAL ? DAY),interval_days=?
+    WHERE user_id=? AND lesson_id=?
 ');
-$schedule->execute([$uid, $lid, $days, $days]);
+$schedule->execute([$days, $days, $uid, $lid]);
+if ($schedule->rowCount() === 0) {
+    $existingSchedule = $pdo->prepare('SELECT 1 FROM review_schedule WHERE user_id=? AND lesson_id=? LIMIT 1');
+    $existingSchedule->execute([$uid, $lid]);
+    if (!$existingSchedule->fetchColumn()) {
+        $schedule = $pdo->prepare('
+            INSERT INTO review_schedule (user_id,lesson_id,next_review_date,interval_days)
+            VALUES (?,?,DATE_ADD(CURRENT_DATE, INTERVAL ? DAY),?)
+        ');
+        $schedule->execute([$uid, $lid, $days, $days]);
+    }
+}
 
 if ($percentage < 60) {
     $reason = $percentage < 40 ? 'Low quiz score – urgent review needed' : 'Below target – needs review';

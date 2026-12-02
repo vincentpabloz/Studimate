@@ -17,4 +17,16 @@ foreach ($cases as [$score, $total, $expectedDays]) {
     }
 }
 
+$completedAt = new DateTimeImmutable('2026-12-02 18:45:00', new DateTimeZone('Asia/Manila'));
+$availabilityCases = [
+    [1, '2026-12-03 00:00:00'],
+    [3, '2026-12-05 00:00:00'],
+    [7, '2026-12-09 00:00:00'],
+];
+foreach ($availabilityCases as [$days, $expectedDate]) {
+    if (quizRetakeAvailableAt($completedAt, $days) !== $expectedDate) {
+        throw new RuntimeException("Expected a day-based retake date of $expectedDate.");
+    }
+}
+
 echo "Quiz retake rule tests passed.\n";

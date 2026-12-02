@@ -29,7 +29,11 @@ $firstDay=date('N',mktime(0,0,0,$month,1,$year)); // 1=Mon...7=Sun
 $reviewDates=[];
 foreach($schedules as $s){
   $d=date('Y-m-d',strtotime($s['next_review_date']));
-  $reviewDates[$d]=($reviewDates[$d]??0)+1;
+  $reviewDates[$d][]=[
+    'lesson_id'=>(int)$s['lesson_id'],
+    'title'=>(string)$s['title'],
+    'subject_name'=>(string)$s['subject_name'],
+  ];
 }
 $today=date('Y-m-d');
 
@@ -63,16 +67,32 @@ include '../includes/sidebar.php';
 
         for($d=1;$d<=$daysInMonth;$d++):
           $dateStr=sprintf('%04d-%02d-%02d',$year,$month,$d);
+          $dateReviews=$reviewDates[$dateStr]??[];
           $isToday=$dateStr===$today;
-          $hasReview=isset($reviewDates[$dateStr]);
+          $hasReview=(bool)$dateReviews;
           $isPast=$dateStr<$today&&$hasReview;
           $cls='cal-day';
           if($isToday)$cls.=' today';
           elseif($isPast)$cls.=' done';
           elseif($hasReview)$cls.=' has-review';
+          $dateLabel=date('F j, Y',mktime(0,0,0,$month,$d,$year));
+          $lessonDetails=array_map(static fn($review)=>[
+            'lesson_id'=>$review['lesson_id'],
+            'title'=>$review['title'],
+            'subject_name'=>$review['subject_name'],
+          ],$dateReviews);
+          $lessonDetailsJson=json_encode($lessonDetails,JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_THROW_ON_ERROR);
+          $lessonTitles=array_map(static fn($review)=>$review['title'].' ('.$review['subject_name'].')',$dateReviews);
+          $dayTitle=$dateLabel.': '.($lessonTitles?implode(', ',$lessonTitles):'No lessons scheduled');
+          $dayAriaLabel=$dateLabel.($hasReview?'. '.count($dateReviews).' review(s) scheduled. Select to view lessons.':'. No reviews scheduled. Select to view.');
         ?>
-        <div class="<?=$cls?>" title="<?=$hasReview?$reviewDates[$dateStr].' review(s)':''?>"><?=$d?></div>
+        <button type="button" class="<?=$cls?> cal-day-button" data-schedule-date-label="<?=htmlspecialchars($dateLabel,ENT_QUOTES,'UTF-8')?>" data-schedule-lessons="<?=htmlspecialchars($lessonDetailsJson,ENT_QUOTES,'UTF-8')?>" aria-label="<?=htmlspecialchars($dayAriaLabel,ENT_QUOTES,'UTF-8')?>" aria-controls="calDayDetails" aria-expanded="false" title="<?=htmlspecialchars($dayTitle,ENT_QUOTES,'UTF-8')?>"><?=$d?></button>
         <?php endfor;?>
+      </div>
+
+      <div class="cal-day-details" id="calDayDetails" role="region" aria-live="polite" aria-labelledby="calDayDetailsTitle" hidden>
+        <h4 id="calDayDetailsTitle"></h4>
+        <ul class="cal-day-details-list" id="calDayDetailsList"></ul>
       </div>
 
       <div class="cal-legend">

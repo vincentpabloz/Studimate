@@ -90,8 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <span data-theme-label>Dark mode</span>
   </button>
   <div class="auth-brand">
-    <div class="auth-brand-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
-    <h1>StudiMate</h1>
+    <div class="brand-logo" role="img" aria-label="StudiMate">
+      <img class="brand-logo-light" src="assets/images/studimate-logo-horizontal-light.png" alt="">
+      <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
+    </div>
   </div>
   <div class="auth-card">
     <div class="auth-card-title">Forgot password?</div>
@@ -111,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <button type="submit" class="btn btn-primary">Send temporary password</button>
     </form>
     <?php endif; ?>
-    <p class="text-center text-sm mt-4" style="color:var(--text-mid)"><a href="index.php" style="font-weight:700;color:var(--text-dark)">Back to log in</a></p>
+    <p class="text-center text-sm mt-4" style="color:var(--text-mid)"><a href="index.php?view=login" style="font-weight:700;color:var(--text-dark)">Back to log in</a></p>
   </div>
 </div>
 </body></html>

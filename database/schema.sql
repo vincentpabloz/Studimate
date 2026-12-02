@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS users (
     temporary_password_expires_at DATETIME DEFAULT NULL,
     university VARCHAR(150) DEFAULT '',
     major VARCHAR(150) DEFAULT '',
+    nickname VARCHAR(50) DEFAULT NULL,
+    age TINYINT UNSIGNED DEFAULT NULL,
+    profile_completed TINYINT(1) NOT NULL DEFAULT 1,
     role ENUM('student','admin') DEFAULT 'student',
     notif_reviews TINYINT(1) DEFAULT 1,
     notif_quizzes TINYINT(1) DEFAULT 0,
@@ -19,6 +22,12 @@ CREATE TABLE IF NOT EXISTS users (
     last_login_at DATETIME DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_unsubscribe_token (unsubscribe_token)
+);
+
+CREATE TABLE IF NOT EXISTS user_activity_days (
+    user_id INT NOT NULL,
+    activity_date DATE NOT NULL,
+    PRIMARY KEY (user_id, activity_date)
 );
 
 CREATE TABLE IF NOT EXISTS subjects (

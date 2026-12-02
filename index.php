@@ -2,6 +2,10 @@
 session_start();
 if(isset($_SESSION['user_id'])){header("Location: ".((($_SESSION['user_role']??'')==='admin')?"modules/admin.php":"dashboard.php"));exit;}
 require 'config/db.php';
+$showLogin=($_SERVER['REQUEST_METHOD']==='POST')
+  ||isset($_GET['deactivated'])
+  ||(($_GET['view']??'')==='login');
+$publicPage=$showLogin?'login':'home';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
 $error='';
@@ -36,12 +40,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       session_regenerate_id(true); // prevent session fixation
       unset($_SESSION['login_fail'],$_SESSION['login_lock_until']);
       $_SESSION['user_id']=$user['id'];
-      $_SESSION['user_name']=$user['name'];
+      $_SESSION['user_name']=!empty($user['nickname'])?$user['nickname']:$user['name'];
       $_SESSION['user_email']=$user['email'];
       $_SESSION['user_role']=$user['role'];
       $_SESSION['password_change_required']=$temporaryPasswordMatches||(int)($user['must_change_password']??0)===1;
       try{$pdo->prepare('UPDATE users SET last_login_at=NOW() WHERE id=?')->execute([$user['id']]);}catch(PDOException $e){/* column not created yet */}
-      header('Location: '.($_SESSION['password_change_required']?'change_temporary_password.php':($user['role']==='admin'?"modules/admin.php":"dashboard.php")));exit;
+      $destination=$_SESSION['password_change_required']
+        ?'change_temporary_password.php'
+        :($user['role']==='admin'
+          ?'modules/admin.php'
+          :'dashboard.php');
+      header('Location: '.$destination);exit;
     }else{
       $_SESSION['login_fail']=($_SESSION['login_fail']??0)+1;
       if($_SESSION['login_fail']>=5){$_SESSION['login_lock_until']=time()+300;$_SESSION['login_fail']=0;}
@@ -55,73 +64,169 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StudiMate – Log In</title>
+<title><?= $showLogin ? 'StudiMate – Log In' : 'StudiMate – Study smarter' ?></title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">
+<link rel="stylesheet" href="assets/css/landing.css?v=<?=filemtime(__DIR__ . '/assets/css/landing.css')?>">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
-<div class="auth-page">
-  <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
-    <span data-theme-icon aria-hidden="true">☾</span>
-    <span data-theme-label>Dark mode</span>
-  </button>
-  <!-- BRAND -->
-  <div class="auth-brand">
-    <div class="auth-brand-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
-    <h1>StudiMate</h1>
-  </div>
-
-  <!-- CARD -->
-  <div class="auth-card">
-    <div class="auth-card-title">Welcome back</div>
-    <div class="auth-card-sub">Log in to your study dashboard</div>
-
-    <div class="auth-tabs">
-      <a href="index.php" class="active">Log In</a>
-      <a href="register.php">Register</a>
-    </div>
-
-    <?php if($error):?>
-    <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($error)?></div>
-    <?php endif;?>
-
-    <form method="POST" id="loginForm" novalidate>
-      <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
-      <div class="form-group">
-        <label>Email</label>
-        <input type="email" name="email" class="form-control" placeholder="alex@university.edu"
-               value="<?=htmlspecialchars($_POST['email']??'')?>" autocomplete="email">
-        <div class="field-error"></div>
-      </div>
-      <div class="form-group">
-        <label>Password</label>
-        <div style="position:relative">
-          <input type="password" name="password" id="pw" class="form-control" placeholder="••••••••" autocomplete="current-password">
-          <button type="button" onclick="togglePw('pw',this)"
-            style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
-            <i class="fas fa-eye"></i>
-          </button>
+<?php if($showLogin): ?>
+<div class="public-auth-shell">
+  <?php include 'includes/public_header.php'; ?>
+  <div class="auth-page login-page auth-main">
+  <div class="auth-layout">
+    <div class="auth-form-column">
+      <div class="auth-card">
+        <div class="brand-logo auth-form-brand" role="img" aria-label="StudiMate">
+          <img class="brand-logo-light" src="assets/images/studimate-logo-horizontal-light.png" alt="">
+          <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
         </div>
-        <div class="field-error"></div>
+        <div class="auth-card-title">Welcome back!</div>
+        <div class="auth-card-sub">Log in to your study dashboard</div>
+
+        <?php if($error):?>
+        <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($error)?></div>
+        <?php endif;?>
+
+        <form method="POST" action="index.php?view=login" id="loginForm" novalidate>
+          <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" class="form-control" placeholder="alex@university.edu"
+                   value="<?=htmlspecialchars($_POST['email']??'')?>" autocomplete="email">
+            <div class="field-error"></div>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <div style="position:relative">
+              <input type="password" name="password" id="pw" class="form-control" placeholder="••••••••" autocomplete="current-password">
+              <button type="button" onclick="togglePw('pw',this)"
+                style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
+                <i class="fas fa-eye"></i>
+              </button>
+            </div>
+            <div class="field-error"></div>
+          </div>
+          <div class="forgot-link"><a href="forgot_password.php">Forgot password?</a></div>
+          <button type="submit" class="btn btn-primary">Log In</button>
+        </form>
       </div>
-      <div class="forgot-link"><a href="forgot_password.php">Forgot password?</a></div>
-      <button type="submit" class="btn btn-primary">Log In</button>
-    </form>
-
-    <p class="text-center text-sm mt-4" style="color:var(--text-mid)">
-      New here? <a href="register.php" style="font-weight:700;color:var(--text-dark)">Register</a>
-    </p>
+    </div>
+    <?php include 'includes/auth_showcase.php'; ?>
   </div>
-
-  <!-- FEATURE ICONS -->
-  <div class="auth-features" style="max-width:420px;width:100%;margin-top:12px">
-    <div class="auth-feature"><span><i data-lucide="brain" aria-hidden="true"></i></span>AI Quizzes</div>
-    <div class="auth-feature"><span><i data-lucide="playing-card" aria-hidden="true"></i></span>Flashcards</div>
-    <div class="auth-feature"><span><i data-lucide="chart-no-axes-column-increasing" aria-hidden="true"></i></span>Analytics</div>
   </div>
 </div>
-<script src="https://unpkg.com/lucide@1.56.0"></script>
-<script>lucide.createIcons();</script>
+<?php else: ?>
+<div class="public-landing">
+  <?php include 'includes/public_header.php'; ?>
+
+  <main>
+    <section class="landing-hero" id="home">
+      <div class="landing-hero-inner">
+        <div class="landing-hero-copy">
+          <span class="landing-eyebrow"><span aria-hidden="true"></span>Your study space, all connected</span>
+          <h1>Make every study session <em>count.</em></h1>
+          <p>Keep lessons organized, practice with AI-powered quizzes and flashcards, and see your progress improve over time.</p>
+          <div class="landing-hero-actions">
+            <a class="landing-button landing-button-primary" href="register.php">Start studying <span aria-hidden="true">→</span></a>
+            <a class="landing-button landing-button-secondary" href="#features">Explore features</a>
+          </div>
+          <div class="landing-benefits" aria-label="StudiMate benefits">
+            <span><b aria-hidden="true">✓</b> Organized subjects</span>
+            <span><b aria-hidden="true">✓</b> Smarter practice</span>
+            <span><b aria-hidden="true">✓</b> Progress insights</span>
+          </div>
+        </div>
+
+        <div class="study-preview" aria-label="Preview of the StudiMate study dashboard">
+          <div class="study-preview-top">
+            <span class="study-preview-status"><i aria-hidden="true"></i> Your study workspace</span>
+            <span class="study-preview-tag">Preview</span>
+          </div>
+          <div class="study-preview-panel">
+            <div class="study-preview-brand">
+              <span class="study-preview-mark" aria-hidden="true">S</span>
+              <strong>StudiMate</strong>
+              <span>My workspace</span>
+            </div>
+            <div class="study-preview-heading">
+              <div><small>STUDY OVERVIEW</small><h2>Progress at a glance.</h2></div>
+              <span class="study-preview-period">This week</span>
+            </div>
+            <div class="study-preview-stats">
+              <div><span>Subjects</span><strong>04</strong></div>
+              <div><span>Lessons</span><strong>18</strong></div>
+              <div><span>Study streak</span><strong>07 <small>days</small></strong></div>
+            </div>
+            <div class="study-preview-chart">
+              <div class="study-preview-chart-heading"><strong>Quiz progress</strong><span>Recent attempts</span></div>
+              <div class="study-chart" aria-hidden="true">
+                <i style="--bar-height:36%"></i><i style="--bar-height:49%"></i><i style="--bar-height:43%"></i>
+                <i style="--bar-height:63%"></i><i style="--bar-height:58%"></i><i style="--bar-height:77%"></i>
+                <i style="--bar-height:70%"></i><i style="--bar-height:92%"></i>
+              </div>
+              <div class="study-chart-labels" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+            </div>
+            <div class="study-preview-subject">
+              <span class="study-preview-subject-icon" aria-hidden="true">✦</span>
+              <span><strong>Biology</strong><small>Cell structure · 6 lessons</small></span>
+              <span class="study-preview-progress"><i></i></span>
+              <b>78%</b>
+            </div>
+          </div>
+          <p class="study-preview-note">Illustrative preview. Your workspace is personal to you.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-features" id="features">
+      <div class="landing-section-inner">
+        <div class="landing-section-heading">
+          <span class="landing-eyebrow">A better way to learn</span>
+          <h2>From your first lesson to real progress.</h2>
+          <p>Everything you need to make studying feel clear, focused, and rewarding.</p>
+        </div>
+        <div class="landing-feature-grid">
+          <article class="landing-feature-card">
+            <span class="landing-feature-number">01</span>
+            <div class="landing-feature-icon" aria-hidden="true"><i class="fas fa-layer-group"></i></div>
+            <h3>Keep subjects organized</h3>
+            <p>Bring your subjects, lessons, and study materials together in one easy-to-navigate space.</p>
+          </article>
+          <article class="landing-feature-card">
+            <span class="landing-feature-number">02</span>
+            <div class="landing-feature-icon" aria-hidden="true"><i class="fas fa-brain"></i></div>
+            <h3>Practice actively</h3>
+            <p>Turn lesson content into quizzes and flashcards to help reinforce what you are learning.</p>
+          </article>
+          <article class="landing-feature-card">
+            <span class="landing-feature-number">03</span>
+            <div class="landing-feature-icon" aria-hidden="true"><i class="fas fa-chart-line"></i></div>
+            <h3>See your progress</h3>
+            <p>Review quiz attempts and study activity so you can spot growth and decide what to revisit.</p>
+          </article>
+        </div>
+        <a class="landing-button landing-button-light" href="register.php">Create your free account <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+
+    <section class="landing-terms" id="terms">
+      <div class="landing-terms-inner">
+        <span class="landing-eyebrow">Using StudiMate</span>
+        <h2>Terms &amp; Conditions</h2>
+        <p>Use StudiMate with your own account and keep your sign-in details private. Only upload or share study materials you have permission to use. Quizzes and other AI-generated study aids can make mistakes, so check important information against your course materials.</p>
+        <p>StudiMate stores account details and learning activity, such as lessons and quiz results, to provide its study and progress features. By creating an account, you agree to use the service responsibly and follow your school’s applicable rules.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="landing-footer">
+    <a class="landing-footer-brand" href="#home">StudiMate</a>
+    <span>Study with purpose. Grow with confidence.</span>
+    <a href="#terms">Terms &amp; Conditions</a>
+  </footer>
+</div>
+<?php endif; ?>
 <script src="assets/js/main.js"></script>
+<?php if($showLogin): ?><script src="assets/js/auth-slideshow.js?v=<?=filemtime(__DIR__ . '/assets/js/auth-slideshow.js')?>"></script><?php endif; ?>
 </body></html>

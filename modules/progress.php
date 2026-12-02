@@ -6,7 +6,7 @@ require_once '../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
  
 // Stats
-$s=$pdo->prepare("SELECT COUNT(*) as total,COALESCE(ROUND(AVG((score/total)*100)),0) as avg FROM quiz_results WHERE user_id=? AND total>0");
+$s=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) as total,COALESCE(ROUND(AVG((score/total)*100)),0) as avg FROM quiz_results WHERE user_id=? AND total>0");
 $s->execute([$uid]);$stats=$s->fetch();
  
 $fcCount=$pdo->prepare("SELECT COUNT(*) FROM study_tools WHERE type='flashcard' AND lesson_id IN (SELECT id FROM lessons WHERE subject_id IN (SELECT id FROM subjects WHERE user_id=?))");
@@ -17,8 +17,56 @@ $trend=$pdo->prepare("SELECT DATE(taken_at) as dt,ROUND(AVG((score/total)*100),1
 $trend->execute([$uid]);$trendData=$trend->fetchAll();
  
 // Per subject
-$bySub=$pdo->prepare("SELECT s.subject_name,s.color,COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg_pct FROM subjects s LEFT JOIN lessons l ON l.subject_id=s.id LEFT JOIN quiz_results qr ON qr.lesson_id=l.id AND qr.user_id=? WHERE s.user_id=? GROUP BY s.id ORDER BY avg_pct DESC");
+$bySub=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,s.color,COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg_pct FROM subjects s LEFT JOIN lessons l ON l.subject_id=s.id LEFT JOIN quiz_results qr ON qr.lesson_id=l.id AND qr.user_id=? WHERE s.user_id=? GROUP BY s.id ORDER BY avg_pct DESC");
 $bySub->execute([$uid,$uid]);$subStats=$bySub->fetchAll();
+
+// Quiz score breakdowns
+$byLesson=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,l.title,s.color,ROUND(AVG((qr.score/qr.total)*100),1) as avg_pct FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? GROUP BY l.id,l.title,s.id,s.subject_name,s.color ORDER BY avg_pct DESC,l.title ASC");
+$byLesson->execute([$uid,$uid]);$lessonStats=$byLesson->fetchAll();
+$quizAttemptsQuery=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,l.title,s.color,ROUND((qr.score/qr.total)*100,1) as score_pct,qr.taken_at FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? ORDER BY qr.taken_at DESC,qr.id DESC");
+$quizAttemptsQuery->execute([$uid,$uid]);$quizAttempts=array_reverse($quizAttemptsQuery->fetchAll());
+$quizSubjectOptions=[];
+foreach($lessonStats as $lessonStat)$quizSubjectOptions[(int)$lessonStat['subject_id']]=$lessonStat['subject_name'];
+asort($quizSubjectOptions,SORT_NATURAL|SORT_FLAG_CASE);
+$allQuizAttemptsQuery=$pdo->prepare("SELECT l.id as lesson_id,l.title,s.subject_name,s.color,qr.score,qr.total,qr.taken_at FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? ORDER BY s.subject_name,l.title,qr.taken_at,qr.id");
+$allQuizAttemptsQuery->execute([$uid,$uid]);
+$quizProgressData=[];
+foreach($allQuizAttemptsQuery->fetchAll() as $attempt){
+  $lessonId=(int)$attempt['lesson_id'];
+  if(!isset($quizProgressData[$lessonId])){
+    $quizProgressData[$lessonId]=[
+      'label'=>$attempt['subject_name'].' — '.$attempt['title'],
+      'color'=>$attempt['color'],
+      'dates'=>[],
+      'scores'=>[],
+    ];
+  }
+  $quizProgressData[$lessonId]['dates'][]=date('M j, Y',strtotime($attempt['taken_at']));
+  $quizProgressData[$lessonId]['scores'][]=round((float)$attempt['score']/(float)$attempt['total']*100,1);
+}
+$scoreChartData=[
+  'subject'=>[
+    'labels'=>array_column($subStats,'subject_name'),
+    'scores'=>array_map('floatval',array_column($subStats,'avg_pct')),
+    'colors'=>array_column($subStats,'color'),
+    'subjectIds'=>array_map('intval',array_column($subStats,'subject_id')),
+    'subjectNames'=>array_column($subStats,'subject_name'),
+  ],
+  'lesson'=>[
+    'labels'=>array_column($lessonStats,'title'),
+    'scores'=>array_map('floatval',array_column($lessonStats,'avg_pct')),
+    'colors'=>array_column($lessonStats,'color'),
+    'subjectIds'=>array_map('intval',array_column($lessonStats,'subject_id')),
+    'subjectNames'=>array_column($lessonStats,'subject_name'),
+  ],
+  'attempt'=>[
+    'labels'=>array_map(static fn($row)=>$row['title'].' · '.date('M j, g:i a',strtotime($row['taken_at'])),$quizAttempts),
+    'scores'=>array_map('floatval',array_column($quizAttempts,'score_pct')),
+    'colors'=>array_column($quizAttempts,'color'),
+    'subjectIds'=>array_map('intval',array_column($quizAttempts,'subject_id')),
+    'subjectNames'=>array_column($quizAttempts,'subject_name'),
+  ],
+];
  
 // Weak topics
 $weak=$pdo->prepare("SELECT l.title,s.subject_name,ROUND(AVG((qr.score/qr.total)*100)) as avg_pct FROM quiz_results qr JOIN lessons l ON qr.lesson_id=l.id JOIN subjects s ON l.subject_id=s.id WHERE qr.user_id=? AND qr.total>0 GROUP BY l.id HAVING avg_pct<65 ORDER BY avg_pct ASC LIMIT 3");
@@ -27,30 +75,43 @@ $weak->execute([$uid]);$weakTopics=$weak->fetchAll();
 // Microlearning: tracked on its own so quick checks never change quiz scores or the review schedule.
 $microLessons=[];$microChecked=0;$microCorrect=0;
 try{
-  $mu=$pdo->prepare("SELECT l.id,l.title,s.subject_name,mu.units FROM micro_units mu JOIN lessons l ON l.id=mu.lesson_id AND l.version=mu.source_version AND l.content_hash=mu.source_hash JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? ORDER BY mu.generated_at DESC");
+  $mu=$pdo->prepare("SELECT l.id,l.title,s.id AS subject_id,s.subject_name,mu.units FROM micro_units mu JOIN lessons l ON l.id=mu.lesson_id AND l.version=mu.source_version AND l.content_hash=mu.source_hash JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? ORDER BY mu.generated_at DESC,mu.id DESC");
   $mu->execute([$uid]);$microRows=$mu->fetchAll();
   $mp=$pdo->prepare("SELECT mp.lesson_id,COUNT(*) AS checked,COALESCE(SUM(mp.is_correct),0) AS correct FROM micro_progress mp JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version JOIN subjects s ON s.id=l.subject_id AND s.user_id=? WHERE mp.user_id=? GROUP BY mp.lesson_id");
   $mp->execute([$uid,$uid]);$microProg=[];
   foreach($mp->fetchAll() as $r)$microProg[(int)$r['lesson_id']]=$r;
+  $seenMicroLessons=[];
   foreach($microRows as $r){
+    $lessonId=(int)$r['id'];
+    if(isset($seenMicroLessons[$lessonId]))continue;
+    $seenMicroLessons[$lessonId]=true;
     $microUnits=json_decode((string)$r['units'],true);
     $total=is_array($microUnits)?count($microUnits):0;
     if($total<1)continue;
-    $prog=$microProg[(int)$r['id']]??['checked'=>0,'correct'=>0];
+    $prog=$microProg[$lessonId]??['checked'=>0,'correct'=>0];
     $checked=min((int)$prog['checked'],$total);$correct=min((int)$prog['correct'],$checked);
-    $microLessons[]=['id'=>(int)$r['id'],'title'=>$r['title'],'subject'=>$r['subject_name'],'total'=>$total,'checked'=>$checked,'correct'=>$correct];
+    $microLessons[]=['id'=>$lessonId,'title'=>$r['title'],'subjectId'=>(int)$r['subject_id'],'subject'=>$r['subject_name'],'total'=>$total,'checked'=>$checked,'correct'=>$correct];
     $microChecked+=$checked;$microCorrect+=$correct;
   }
 }catch(PDOException $e){$microLessons=[];$microChecked=0;$microCorrect=0;}
+$microSubjectOptions=[];
+foreach($microLessons as $microLesson){
+  $microSubjectOptions[$microLesson['subjectId']]=$microLesson['subject'];
+}
+asort($microSubjectOptions,SORT_NATURAL|SORT_FLAG_CASE);
+$requestedMicroSubject=filter_var($_GET['micro_subject_id']??null,FILTER_VALIDATE_INT);
+$microSubjectFilter=$requestedMicroSubject!==false&&isset($microSubjectOptions[$requestedMicroSubject])?(int)$requestedMicroSubject:0;
+if($microSubjectFilter){
+  $microLessons=array_values(array_filter($microLessons,static fn($lesson)=>(int)$lesson['subjectId']===$microSubjectFilter));
+}
+$microChecked=array_sum(array_column($microLessons,'checked'));
+$microCorrect=array_sum(array_column($microLessons,'correct'));
 $microAcc=$microChecked>0?(int)round($microCorrect/$microChecked*100):0;
 $microStarted=count(array_filter($microLessons,fn($m)=>$m['checked']>0));
  
 $tLabels=json_encode(array_column($trendData,'dt'));
 $tVals=json_encode(array_map(fn($r)=>$r['avg'],[]));
 $tVals=json_encode(array_column($trendData,'avg'));
-$sLabels=json_encode(array_map(fn($r)=>substr($r['subject_name'],0,6),$subStats));
-$sVals=json_encode(array_column($subStats,'avg_pct'));
- 
 $pageTitle='Analytics – StudiMate';
 $topbarTitle='Analytics';
 include '../includes/header.php';
@@ -58,12 +119,13 @@ include '../includes/sidebar.php';
 ?>
 <?php ob_start();?>
   <div class="analytics-page-heading">
-    <h1>Analytics</h1>
+    <span class="analytics-page-kicker">Study overview</span>
+    <h1>Your progress.</h1>
     <p>Analytics &bull; <?=date('M j')?>–<?=date('M j, Y')?></p>
   </div>
 <?php $analyticsBanner=ob_get_clean();ob_start();?>
   <!-- MINI STATS ROW -->
-  <div class="grid-3 mb-6" style="grid-template-columns:1fr">
+  <div class="grid-3 analytics-summary-grid mb-6">
     <div class="analytics-stat">
       <div class="analytics-stat-val"><?=number_format($stats['avg']*0.8,1)?>h</div>
       <div class="analytics-stat-label">Study Time</div>
@@ -82,33 +144,99 @@ include '../includes/sidebar.php';
     </div>
   </div>
 <?php $analyticsSummary=ob_get_clean();ob_start();?>
-  <!-- DAILY CHART -->
+  <!-- QUIZ SCORE TREND -->
   <div class="card mb-6">
-    <div class="card-header"><h3>Daily Study Hours</h3></div>
+    <div class="card-header"><h3>Quiz progress</h3></div>
     <div class="card-body">
       <?php if(empty($trendData)):?>
-      <div class="empty-state"><i class="fas fa-chart-line"></i><h4>No data yet</h4><p>Take quizzes to see your trends.</p></div>
+      <div class="empty-state"><i class="fas fa-chart-line"></i><h4>No data yet</h4><p>Take quizzes to see your score trend.</p></div>
       <?php else:?>
-      <canvas id="trendChart" height="180"></canvas>
+    <div class="analytics-chart-container">
+      <canvas id="trendChart" role="img" aria-label="Quiz score trend over recent days chart"></canvas>
+    </div>
       <?php endif;?>
     </div>
   </div>
  
   <!-- QUIZ SCORES BY SUBJECT -->
   <div class="card mb-6">
-    <div class="card-header"><h3>Quiz Scores by Subject</h3></div>
+    <div class="card-header analytics-score-header">
+      <h3>Quiz score breakdown</h3>
+      <?php if(!empty($quizAttempts)):?>
+      <div class="analytics-chart-controls">
+        <?php if(count($quizSubjectOptions)>1):?>
+        <label class="analytics-chart-mode-label">
+          <span class="sr-only">Filter quiz scores by subject</span>
+          <select class="analytics-chart-mode analytics-chart-subject" id="scoreChartSubject">
+            <option value="all">All subjects</option>
+            <?php foreach($quizSubjectOptions as $subjectId=>$subjectName):?>
+            <option value="<?=(int)$subjectId?>"><?=htmlspecialchars($subjectName)?></option>
+            <?php endforeach;?>
+          </select>
+        </label>
+        <?php endif;?>
+        <label class="analytics-chart-mode-label">
+          <span class="sr-only">Score breakdown</span>
+          <select class="analytics-chart-mode" id="scoreChartMode">
+            <option value="subject">By subject</option>
+            <option value="lesson">By lesson</option>
+            <option value="attempt">Attempts (latest 20)</option>
+          </select>
+        </label>
+      </div>
+      <?php endif;?>
+    </div>
     <div class="card-body">
-      <?php if(empty($subStats)):?>
+    <?php if(empty($quizAttempts)):?>
       <div class="empty-state"><i class="fas fa-chart-bar"></i><h4>No quiz data yet</h4></div>
       <?php else:?>
-      <canvas id="subChart" height="180"></canvas>
+      <div class="analytics-chart-container">
+        <canvas id="subChart" role="img" aria-label="Quiz scores by subject chart"></canvas>
+      </div>
       <?php endif;?>
     </div>
   </div>
  
+  <?php if(!empty($quizProgressData)):?>
+  <div class="card mb-6">
+    <div class="card-header analytics-attempts-header">
+      <h3>Progress by lesson</h3>
+      <label class="analytics-chart-mode-label">
+        <span class="sr-only">Choose a lesson to view quiz progress</span>
+        <select class="analytics-chart-mode analytics-progress-lesson-select" id="quizProgressLesson">
+          <?php foreach($quizProgressData as $lessonId=>$series):?>
+          <option value="<?=(int)$lessonId?>"><?=htmlspecialchars($series['label'])?></option>
+          <?php endforeach;?>
+        </select>
+      </label>
+    </div>
+    <div class="card-body">
+      <p class="analytics-chart-description">Every saved quiz attempt for the selected lesson.</p>
+      <div class="analytics-chart-container">
+        <canvas id="quizProgressChart" role="img" aria-label="Quiz score progress by attempt"></canvas>
+      </div>
+    </div>
+  </div>
+  <?php endif;?>
+
   <!-- MICROLEARNING -->
   <div class="card mb-6">
-    <div class="card-header"><h3>⚡ Microlearning</h3></div>
+    <div class="card-header analytics-score-header">
+      <h3>⚡ Microlearning</h3>
+      <?php if($microSubjectOptions):?>
+      <form method="get" class="analytics-chart-controls">
+        <label class="analytics-chart-mode-label">
+          <span class="sr-only">Filter microlearning by subject</span>
+          <select class="analytics-chart-mode" id="microSubjectFilter" name="micro_subject_id" onchange="this.form.submit()">
+            <option value="all" <?=$microSubjectFilter===0?'selected':''?>>All subjects</option>
+            <?php foreach($microSubjectOptions as $subjectId=>$subjectName):?>
+            <option value="<?=(int)$subjectId?>" <?=$microSubjectFilter===(int)$subjectId?'selected':''?>><?=htmlspecialchars($subjectName)?></option>
+            <?php endforeach;?>
+          </select>
+        </label>
+      </form>
+      <?php endif;?>
+    </div>
     <div class="card-body">
       <?php if(empty($microLessons)):?>
       <div class="empty-state"><i class="fas fa-bolt"></i><h4>No microlearning yet</h4><p>Open Microlearning to study a lesson in short units with quick checks.</p></div>
@@ -180,22 +308,122 @@ renderModulePageLayout([
 ?>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
-<script src="../assets/js/main.js"></script>
+<script src="../assets/js/main.js?v=<?=filemtime(__DIR__ . '/../assets/js/main.js')?>"></script>
 <?php if(!empty($trendData)):?>
 <script>
 new Chart(document.getElementById('trendChart'),{
-  type:'line',
-  data:{labels:<?=$tLabels?>,datasets:[{label:'Avg Score %',data:<?=$tVals?>,borderColor:'#60A5FA',backgroundColor:'rgba(96,165,250,0.12)',borderWidth:2.5,fill:true,tension:0.4,pointBackgroundColor:'#60A5FA',pointRadius:4}]},
-  options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,grid:{color:'#F3F4F6'},ticks:{callback:v=>v+'%',font:{size:11}}},x:{grid:{display:false},ticks:{font:{size:11}}}}}
+  type:'bar',
+  data:{labels:<?=$tLabels?>.map(date=>new Intl.DateTimeFormat(undefined,{weekday:'short'}).format(new Date(date+'T00:00:00'))),datasets:[{label:'Avg Score %',data:<?=$tVals?>,backgroundColor:'rgba(112,84,235,0.82)',borderRadius:7,borderSkipped:false,barPercentage:0.58,categoryPercentage:0.76}]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,grid:{color:'rgba(112,84,235,0.1)'},ticks:{callback:v=>v+'%',font:{size:11}}},x:{grid:{display:false},ticks:{font:{size:11}}}}}
 });
 </script>
 <?php endif;?>
-<?php if(!empty($subStats)):?>
+<?php if(!empty($quizAttempts)):?>
 <script>
-new Chart(document.getElementById('subChart'),{
+const scoreChartData=<?=json_encode($scoreChartData,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>;
+const scoreChartMode=document.getElementById('scoreChartMode');
+const scoreChartSubject=document.getElementById('scoreChartSubject');
+const scoreChartCanvas=document.getElementById('subChart');
+const scoreChartContainer=scoreChartCanvas.parentElement;
+const chartStyles=getComputedStyle(document.documentElement);
+const chartGridColor=chartStyles.getPropertyValue('--border').trim()||'#E2E8F0';
+const chartTextColor=chartStyles.getPropertyValue('--text-light').trim()||'#64748B';
+let currentScoreMode=scoreChartMode.value;
+let visibleScoreLabels=[];
+function getVisibleScoreData(){
+  const data=scoreChartData[currentScoreMode];
+  const selectedSubject=scoreChartSubject?scoreChartSubject.value:'all';
+  let indexes=data.labels.map((_,index)=>index).filter(index=>selectedSubject==='all'||String(data.subjectIds[index])===selectedSubject);
+  if(currentScoreMode==='attempt')indexes=indexes.slice(-20);
+  return{
+    labels:indexes.map(index=>{
+      const label=data.labels[index];
+      return selectedSubject==='all'&&currentScoreMode!=='subject'?data.subjectNames[index]+' — '+label:label;
+    }),
+    scores:indexes.map(index=>data.scores[index]),
+    colors:indexes.map(index=>data.colors[index]),
+  };
+}
+let visibleScoreData=getVisibleScoreData();
+visibleScoreLabels=visibleScoreData.labels;
+const scoreChart=new Chart(scoreChartCanvas,{
   type:'bar',
-  data:{labels:<?=$sLabels?>,datasets:[{label:'Avg %',data:<?=$sVals?>,backgroundColor:'#A78BFA',borderRadius:6,borderSkipped:false}]},
-  options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,grid:{color:'#F3F4F6'},ticks:{callback:v=>v,font:{size:11}}},x:{grid:{display:false},ticks:{font:{size:11}}}}}
+  data:{labels:visibleScoreData.labels,datasets:[{label:'Average score',data:visibleScoreData.scores,backgroundColor:visibleScoreData.colors,borderRadius:6,borderSkipped:false}]},
+  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{min:0,max:100,grid:{color:chartGridColor},ticks:{color:chartTextColor,callback:v=>v+'%',font:{size:11}}},y:{grid:{display:false},ticks:{autoSkip:false,color:chartTextColor,font:{size:11},callback(value,index){const label=visibleScoreLabels[index]||String(value);return label.length>28?label.slice(0,25)+'…':label}}}}}
+});
+function updateScoreChart(){
+  currentScoreMode=scoreChartMode.value;
+  visibleScoreData=getVisibleScoreData();
+  visibleScoreLabels=visibleScoreData.labels;
+  const selectedSubject=scoreChartSubject?scoreChartSubject.selectedOptions[0].textContent:'';
+  const subjectDescription=scoreChartSubject&&scoreChartSubject.value!=='all'?' for '+selectedSubject:'';
+  const chartDescription=currentScoreMode==='subject'?'Quiz scores by subject':currentScoreMode==='lesson'?'Average quiz scores by lesson':'Individual quiz attempts by lesson';
+  scoreChartCanvas.setAttribute('aria-label',chartDescription+subjectDescription+' chart');
+  scoreChartContainer.style.height=Math.max(240,visibleScoreData.labels.length*34)+'px';
+  scoreChart.data.labels=visibleScoreData.labels;
+  scoreChart.data.datasets[0].label=currentScoreMode==='attempt'?'Quiz score':'Average score';
+  scoreChart.data.datasets[0].data=visibleScoreData.scores;
+  scoreChart.data.datasets[0].backgroundColor=visibleScoreData.colors;
+  scoreChart.update();
+}
+scoreChartMode.addEventListener('change',updateScoreChart);
+if(scoreChartSubject)scoreChartSubject.addEventListener('change',updateScoreChart);
+</script>
+<?php endif;?>
+<?php if(!empty($quizProgressData)):?>
+<script>
+const quizProgressData=<?=json_encode($quizProgressData,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>;
+const quizProgressLesson=document.getElementById('quizProgressLesson');
+const quizProgressCanvas=document.getElementById('quizProgressChart');
+const quizProgressChartStyles=getComputedStyle(document.documentElement);
+const quizProgressGridColor=quizProgressChartStyles.getPropertyValue('--border').trim()||'#E2E8F0';
+const quizProgressTextColor=quizProgressChartStyles.getPropertyValue('--text-light').trim()||'#64748B';
+let currentQuizProgress=quizProgressData[quizProgressLesson.value];
+const quizProgressChart=new Chart(quizProgressCanvas,{
+  type:'line',
+  data:{
+    labels:currentQuizProgress.scores.map((_,index)=>'Attempt '+(index+1)),
+    datasets:[{
+      label:'Quiz score',
+      data:currentQuizProgress.scores,
+      borderColor:currentQuizProgress.color,
+      backgroundColor:currentQuizProgress.color,
+      borderWidth:3,
+      pointRadius:4,
+      pointHoverRadius:6,
+      tension:0.25,
+      fill:false,
+    }],
+  },
+  options:{
+    responsive:true,
+    maintainAspectRatio:false,
+    plugins:{
+      legend:{display:false},
+      tooltip:{
+        callbacks:{
+          title(items){
+            const index=items[0].dataIndex;
+            return 'Attempt '+(index+1)+' · '+currentQuizProgress.dates[index];
+          },
+          label(context){return 'Score: '+context.parsed.y+'%'},
+        },
+      },
+    },
+    scales:{
+      x:{grid:{display:false},ticks:{color:quizProgressTextColor,font:{size:11}}},
+      y:{min:0,max:100,grid:{color:quizProgressGridColor},ticks:{color:quizProgressTextColor,callback:value=>value+'%',font:{size:11}}},
+    },
+  },
+});
+quizProgressLesson.addEventListener('change',()=>{
+  currentQuizProgress=quizProgressData[quizProgressLesson.value];
+  quizProgressChart.data.labels=currentQuizProgress.scores.map((_,index)=>'Attempt '+(index+1));
+  quizProgressChart.data.datasets[0].data=currentQuizProgress.scores;
+  quizProgressChart.data.datasets[0].borderColor=currentQuizProgress.color;
+  quizProgressChart.data.datasets[0].backgroundColor=currentQuizProgress.color;
+  quizProgressCanvas.setAttribute('aria-label','Quiz score progress by attempt for '+currentQuizProgress.label);
+  quizProgressChart.update();
 });
 </script>
 <?php endif;?>

@@ -207,7 +207,7 @@ include '../includes/sidebar.php';
           <?php if($s['lesson_count']):?>
           <a class="subject-card-action" href="lessons.php?subject_id=<?=(int)$s['id']?>">Continue</a>
           <?php endif;?>
-          <a class="subject-card-action" href="lessons.php?subject_id=<?=(int)$s['id']?>&amp;add=1">Add lesson</a>
+          <a class="subject-card-action" href="lessons.php?subject_id=<?=(int)$s['id']?>&amp;add=1">Add Lesson</a>
         </div>
       </div>
     </article>
