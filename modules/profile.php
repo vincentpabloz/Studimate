@@ -156,7 +156,7 @@ include '../includes/sidebar.php';
     </div>
   </div>
 
-  <a href="../logout.php" class="btn btn-square"
+  <a href="../logout.php" class="btn btn-square" data-logout-confirm
      style="width:100%;background:#FEE2E2;color:#B91C1C;border:none;border-radius:var(--radius-sm);justify-content:center">
     <i class="fas fa-sign-out-alt"></i> Log Out
   </a>

@@ -573,6 +573,7 @@ function handleStudyKeys(event){
 function initSidebarToggle(){
   const sidebar=document.getElementById('sidebar');
   const toggle=document.getElementById('sidebarToggle');
+  const backButton=document.getElementById('sidebarBackButton');
   const overlay=document.getElementById('sidebarOverlay');
   if(!sidebar||!toggle||!overlay)return;
   const isMobile=()=>window.matchMedia('(max-width: 900px)').matches;
@@ -584,8 +585,14 @@ function initSidebarToggle(){
     toggle.setAttribute('aria-label',open?'Close navigation menu':'Open navigation menu');
   };
   toggle.addEventListener('click',()=>setOpen(!sidebar.classList.contains('is-open')));
+  if(backButton)backButton.addEventListener('click',()=>{
+    setOpen(false);
+    toggle.focus();
+  });
   overlay.addEventListener('click',()=>setOpen(false));
-  sidebar.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{if(isMobile())setOpen(false)}));
+  sidebar.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{
+    if(isMobile()&&!link.hasAttribute('data-logout-confirm'))setOpen(false);
+  }));
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&sidebar.classList.contains('is-open')){
       setOpen(false);
@@ -593,6 +600,54 @@ function initSidebarToggle(){
     }
   });
   window.addEventListener('resize',()=>{if(!isMobile())setOpen(false)});
+}
+
+function initLogoutConfirmation(){
+  const links=document.querySelectorAll('[data-logout-confirm]');
+  if(!links.length)return;
+
+  const dialog=document.createElement('dialog');
+  dialog.className='logout-confirm-dialog';
+  dialog.setAttribute('aria-labelledby','logoutConfirmTitle');
+  dialog.setAttribute('aria-describedby','logoutConfirmMessage');
+  dialog.innerHTML=`
+    <div class="subject-delete-dialog-content">
+      <div class="subject-delete-dialog-icon" aria-hidden="true"><i class="fas fa-sign-out-alt"></i></div>
+      <div class="subject-delete-dialog-copy">
+        <h2 id="logoutConfirmTitle">Log out?</h2>
+        <p id="logoutConfirmMessage">Are you sure you want to log out of StudiMate?</p>
+      </div>
+      <div class="subject-delete-dialog-actions">
+        <button type="button" class="btn btn-outline btn-pill" data-logout-cancel>Cancel</button>
+        <button type="button" class="btn btn-danger btn-pill" data-logout-confirm><i class="fas fa-sign-out-alt" aria-hidden="true"></i> Log out</button>
+      </div>
+    </div>`;
+  document.body.appendChild(dialog);
+
+  const cancelButton=dialog.querySelector('[data-logout-cancel]');
+  const confirmButton=dialog.querySelector('[data-logout-confirm]');
+  let pendingHref='';
+  let returnFocus=null;
+
+  links.forEach(link=>link.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    pendingHref=link.href;
+    returnFocus=link;
+    dialog.showModal();
+    cancelButton.focus();
+  }));
+  cancelButton.addEventListener('click',()=>dialog.close('cancel'));
+  dialog.addEventListener('click',event=>{
+    if(event.target===dialog)dialog.close('cancel');
+  });
+  dialog.addEventListener('close',()=>{
+    if(dialog.returnValue==='cancel'&&returnFocus&&returnFocus.isConnected)returnFocus.focus();
+    returnFocus=null;
+  });
+  confirmButton.addEventListener('click',()=>{
+    if(pendingHref)window.location.assign(pendingHref);
+  });
 }
 
 function initSubjectActionMenus(){
@@ -676,6 +731,7 @@ function initSubjectDeleteConfirmation(){
 document.addEventListener('DOMContentLoaded',()=>{
   initColorPicker();
   initSidebarToggle();
+  initLogoutConfirmation();
   initSubjectActionMenus();
   initSubjectDeleteConfirmation();
   const lf=document.getElementById('loginForm');

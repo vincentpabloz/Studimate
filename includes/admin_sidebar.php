@@ -18,6 +18,9 @@ $_adminItems = [
   <div class="sidebar-logo">
     <div class="sidebar-logo-icon"><i class="fas fa-shield-alt" aria-hidden="true"></i></div>
     <h1>StudiMate <span style="font-size:0.62rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7;display:block;margin-top:2px">Admin</span></h1>
+    <button type="button" class="sidebar-back-button" id="sidebarBackButton" aria-label="Back to page" title="Back">
+      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+    </button>
   </div>
 
   <nav class="sidebar-nav">
@@ -39,13 +42,18 @@ $_adminItems = [
     </div>
   </div>
   <div class="sidebar-logout">
-    <a href="<?= $base ?? '' ?>logout.php"><i class="fas fa-sign-out-alt"></i> Log out</a>
+    <a href="<?= $base ?? '' ?>logout.php" data-logout-confirm><i class="fas fa-sign-out-alt"></i> Log out</a>
   </div>
 </aside>
+
+<button type="button" class="sidebar-overlay" id="sidebarOverlay" aria-label="Close navigation menu" tabindex="-1"></button>
 
 <div class="main-content">
 <div class="topbar">
 <div class="flex items-center gap-2">
+  <button type="button" class="hamburger" id="sidebarToggle" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false">
+    <i class="fas fa-bars" aria-hidden="true"></i>
+  </button>
   <span class="topbar-title"><?= htmlspecialchars($topbarTitle ?? 'Administrator') ?></span>
   </div>
   <div class="topbar-right">

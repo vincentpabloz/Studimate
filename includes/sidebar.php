@@ -19,6 +19,9 @@ if(isset($pdo,$_SESSION['user_id'])){
   <div class="sidebar-logo">
     <div class="sidebar-logo-icon"><i class="fas fa-book-open" aria-hidden="true"></i></div>
     <h1>StudiMate</h1>
+    <button type="button" class="sidebar-back-button" id="sidebarBackButton" aria-label="Back to page" title="Back">
+      <i class="fas fa-arrow-left" aria-hidden="true"></i>
+    </button>
   </div>
 
   <nav class="sidebar-nav">
@@ -74,7 +77,7 @@ if(isset($pdo,$_SESSION['user_id'])){
     </div>
   </div>
   <div class="sidebar-logout">
-    <a href="<?=$base??''?>logout.php"><i class="fas fa-sign-out-alt"></i> Log out</a>
+    <a href="<?=$base??''?>logout.php" data-logout-confirm><i class="fas fa-sign-out-alt"></i> Log out</a>
   </div>
 </aside>
 
