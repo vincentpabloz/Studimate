@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /config/
+Disallow: /database/
+Disallow: /includes/
+Disallow: /vendor/
+Disallow: /uploads/
+Disallow: /modules/
+
+Sitemap: /sitemap.xml
+

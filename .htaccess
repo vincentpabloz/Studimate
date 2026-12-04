@@ -1,8 +1,15 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} !^localhost(:[0-9]+)?$ [NC]
+    RewriteCond %{HTTP_HOST} !^127\.0\.0\.1(:[0-9]+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+    RewriteRule ^sitemap\.xml$ sitemap.php [END]
     RewriteRule ^(?:vendor|config|database|classes|includes|cron|uploads)(?:/|$) - [F,NC,L]
 </IfModule>
 
 <FilesMatch "^\.env$">
     Require all denied
 </FilesMatch>
+
+ErrorDocument 404 /404.php

@@ -11,7 +11,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $email=trim($_POST['email']??'');
   $pass=$_POST['password']??'';
   $conf=$_POST['confirm_password']??'';
+  $website=trim($_POST['website']??'');
   if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){$error='Your session expired. Reload the page and try again.';}
+  elseif($website!==''){$error='Your request could not be accepted.';}
+  elseif(($_SESSION['register_last']??0)>time()-30){$error='Please wait a few seconds before trying again.';}
   elseif(!$name||!$email||!$pass){$error='Please fill in all fields.';}
   elseif(mb_strlen($name)<2){$error='Name must be at least 2 characters.';}
   elseif(mb_strlen($name)>100||strlen($email)>100){$error='Name and email must be 100 characters or fewer.';}
@@ -20,6 +23,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif(strlen($pass)>72){$error='Password must be 72 characters or fewer.';}
   elseif($pass!==$conf){$error='Passwords do not match.';}
   else{
+    $_SESSION['register_last']=time();
     $chk=$pdo->prepare("SELECT id FROM users WHERE email=?");$chk->execute([$email]);
     if($chk->rowCount()>0){$error='This email is already registered.';}
     else{
@@ -35,6 +39,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Create a free StudiMate account to organize lessons and practice smarter.">
+<meta name="robots" content="index,follow">
+<link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
 <title>StudiMate – Sign Up</title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">
@@ -64,6 +71,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
         <form method="POST" id="registerForm" novalidate>
           <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+          <div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true">
+            <label for="website">Website</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+          </div>
           <div class="form-group">
             <label>Full Name</label>
             <input type="text" name="name" class="form-control" placeholder="Alex Johnson"

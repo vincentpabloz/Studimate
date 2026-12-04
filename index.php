@@ -64,6 +64,19 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="<?= $showLogin ? 'Log in to your StudiMate study workspace.' : 'Organize lessons, practice with quizzes and flashcards, and track your study progress.' ?>">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Study smarter' ?>">
+<meta property="og:description" content="Organize lessons, practice with AI-powered quizzes and flashcards, and track study progress.">
+<?php $socialBaseUrl = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'); ?>
+<?php $socialBasePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/'); ?>
+<meta property="og:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Study smarter' ?>">
+<meta name="twitter:description" content="Your connected study workspace.">
+<meta name="twitter:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
+<link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
 <title><?= $showLogin ? 'StudiMate – Log In' : 'StudiMate – Study smarter' ?></title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">
@@ -223,10 +236,34 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   <footer class="landing-footer">
     <a class="landing-footer-brand" href="#home">StudiMate</a>
     <span>Study with purpose. Grow with confidence.</span>
-    <a href="#terms">Terms &amp; Conditions</a>
+    <span><a href="privacy.php">Privacy Policy</a> &nbsp; <a href="terms.php">Terms &amp; Conditions</a></span>
   </footer>
 </div>
 <?php endif; ?>
 <script src="assets/js/main.js"></script>
 <?php if($showLogin): ?><script src="assets/js/auth-slideshow.js?v=<?=filemtime(__DIR__ . '/assets/js/auth-slideshow.js')?>"></script><?php endif; ?>
+<div id="cookieBanner" hidden style="position:fixed;z-index:9999;left:16px;right:16px;bottom:16px;margin:auto;max-width:680px;padding:16px;border:1px solid #d9deec;border-radius:12px;background:#fff;color:#17203b;box-shadow:0 12px 40px rgba(15,23,42,.18);font-size:.82rem">
+  <p style="margin:0 0 10px">StudiMate uses essential session storage and currently does not load analytics or advertising cookies. Optional analytics will only run after your consent.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button type="button" id="cookieAccept" class="btn btn-primary" style="min-height:40px">Accept optional cookies</button>
+    <button type="button" id="cookieDecline" class="btn" style="min-height:40px">Decline</button>
+    <a href="privacy.php" style="align-self:center;margin-left:auto">Privacy Policy</a>
+  </div>
+</div>
+<script>
+(() => {
+  const key='studimate-cookie-consent';
+  let consent=null;
+  try { consent=localStorage.getItem(key); } catch (e) {}
+  if(consent!==null) return;
+  const banner=document.getElementById('cookieBanner');
+  banner.hidden=false;
+  const choose=value=>{
+    try { localStorage.setItem(key,value); } catch (e) {}
+    banner.hidden=true;
+  };
+  document.getElementById('cookieAccept').addEventListener('click',()=>choose('accepted'));
+  document.getElementById('cookieDecline').addEventListener('click',()=>choose('declined'));
+})();
+</script>
 </body></html>
