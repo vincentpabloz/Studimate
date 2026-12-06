@@ -31,8 +31,14 @@ if (microParseUnits('not json at all') !== []) {
     throw new RuntimeException('Invalid AI text should produce no units.');
 }
 
-if (microChunkCounts(1) !== [10] || microChunkCounts(3) !== [4, 3, 3] || array_sum(microChunkCounts(10)) !== 10 || count(microChunkCounts(12)) !== 12) {
-    throw new RuntimeException('Unit counts per part should add up to 10 with at least one unit per part.');
+if (microChunkCounts(1) !== [10] || microChunkCounts(3) !== [4, 3, 3] || array_sum(microChunkCounts(10)) !== 10 || count(microChunkCounts(12)) !== 12
+    || microChunkCounts(1, 15) !== [15] || array_sum(microChunkCounts(4, 25)) !== 25) {
+    throw new RuntimeException('Unit counts per part should add up to the selected target.');
+}
+
+if (estimateStudyItemCapacity(str_repeat('word ', 100)) !== 4
+    || estimateStudyItemCapacity(str_repeat('word ', 300)) !== 12) {
+    throw new RuntimeException('Microlearning should estimate a feasible count for short and long lessons.');
 }
 
 if (strpos(microBuildPrompt('Title', 'Body text', 1, 1, 4), 'Split the material into 4 short units') === false) {

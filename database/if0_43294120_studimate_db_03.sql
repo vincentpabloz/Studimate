@@ -919,6 +919,8 @@ CREATE TABLE `micro_progress` (
   `user_id` int(11) NOT NULL,
   `lesson_id` int(11) NOT NULL,
   `source_version` int(11) NOT NULL,
+  `count_mode` enum('auto','fixed') NOT NULL DEFAULT 'fixed',
+  `unit_count` int(11) NOT NULL DEFAULT 10,
   `unit_index` int(11) NOT NULL,
   `is_correct` tinyint(1) NOT NULL DEFAULT 0,
   `attempts` int(11) NOT NULL DEFAULT 1,
@@ -973,6 +975,8 @@ CREATE TABLE `micro_units` (
   `lesson_id` int(11) NOT NULL,
   `source_hash` char(64) DEFAULT NULL,
   `source_version` int(11) NOT NULL,
+  `count_mode` enum('auto','fixed') NOT NULL DEFAULT 'fixed',
+  `unit_count` int(11) NOT NULL DEFAULT 10,
   `units` longtext NOT NULL,
   `generated_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -1497,13 +1501,14 @@ ALTER TABLE `lesson_embeddings`
 -- Indexes for table `micro_progress`
 --
 ALTER TABLE `micro_progress`
-  ADD KEY `idx_micro_lesson_completed` (`lesson_id`,`source_version`,`completed_at`);
+  ADD UNIQUE KEY `unique_micro_progress_count` (`user_id`,`lesson_id`,`source_version`,`count_mode`,`unit_count`,`unit_index`),
+  ADD KEY `idx_micro_lesson_completed` (`lesson_id`,`source_version`,`count_mode`,`unit_count`,`completed_at`);
 
 --
 -- Indexes for table `micro_units`
 --
 ALTER TABLE `micro_units`
-  ADD UNIQUE KEY `unique_micro_lesson_version` (`lesson_id`,`source_version`);
+  ADD UNIQUE KEY `unique_micro_lesson_version_count` (`lesson_id`,`source_version`,`count_mode`,`unit_count`);
 
 --
 -- Indexes for table `subjects`

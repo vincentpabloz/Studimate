@@ -1777,7 +1777,7 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
 .microlearning-page .micro-control-card > .card-body{padding:20px 24px 24px}
 .microlearning-page .micro-control-row{
   display:grid;
-  grid-template-columns:minmax(220px,1fr) auto;
+  grid-template-columns:minmax(0,1.1fr) minmax(340px,1fr);
   align-items:end;
   gap:16px;
 }
@@ -1796,12 +1796,16 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   color:var(--text-dark);
 }
 .microlearning-page .micro-action-form{
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
+  display:grid;
+  grid-template-columns:minmax(100px,120px) minmax(0,1fr);
+  align-items:end;
   gap:12px;
+  min-width:0;
+  width:100%;
 }
 .microlearning-page .micro-action-button{
+  width:100%;
+  min-width:0;
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -1816,6 +1820,7 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   white-space:nowrap;
 }
 .microlearning-page .micro-fresh-label{
+  grid-column:2;
   display:inline-flex;
   align-items:center;
   gap:8px;
@@ -1824,6 +1829,14 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   color:var(--text-mid);
 }
 .microlearning-page .micro-fresh-label input{accent-color:var(--primary)}
+.microlearning-page .micro-count-field{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  min-width:105px;
+  color:var(--text-mid);
+}
+.microlearning-page .micro-count-field select{min-height:44px}
 .microlearning-page .quiz-wrap{margin-top:24px}
 .microlearning-page .quiz-wrap > div:first-child{margin-bottom:14px!important}
 .microlearning-page #microApp{padding:24px}
@@ -1840,14 +1853,15 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
 
 @media(max-width:760px){
   .microlearning-page .micro-control-row{grid-template-columns:1fr}
-  .microlearning-page .micro-action-form{align-items:flex-start}
+  .microlearning-page .micro-action-form{grid-template-columns:minmax(100px,120px) minmax(0,1fr)}
 }
 @media(max-width:600px){
   .microlearning-page{padding:24px 16px}
   .microlearning-page .micro-control-card > .card-header{padding:20px 18px 0}
   .microlearning-page .micro-control-card > .card-body{padding:18px}
   .microlearning-page .card-header h3{font-size:1.75rem}
-  .microlearning-page .micro-action-form{flex-direction:column;align-items:stretch}
+  .microlearning-page .micro-action-form{grid-template-columns:1fr}
+  .microlearning-page .micro-fresh-label{grid-column:1}
   .microlearning-page .micro-action-button{width:100%}
   .microlearning-page #microApp{padding:18px}
 }
@@ -1996,6 +2010,21 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   outline:2px solid var(--primary);
   outline-offset:2px;
 }
+.ai-tools-page .ai-count-options{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin-top:16px;
+}
+.ai-tools-page .ai-count-options label{
+  display:grid;
+  gap:6px;
+  color:var(--text-dark);
+  font-size:.75rem;
+  font-weight:600;
+}
+.ai-tools-page .ai-count-options select{min-height:42px}
+.ai-tools-page .ai-count-options p{grid-column:1/-1;margin:0}
 .ai-tools-page .ai-ready-row{
   display:flex;
   justify-content:space-between;
@@ -2078,6 +2107,7 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   .ai-tools-page .ai-ready-card > .card-body{padding:16px 18px}
   .ai-tools-page .ai-tools-title-heading{font-size:1.75rem}
   .ai-tools-page .output-picker.ai-output-picker{grid-template-columns:1fr}
+  .ai-tools-page .ai-count-options{grid-template-columns:1fr}
   .ai-tools-page .ai-output-option{
     display:grid;
     grid-template-columns:36px minmax(0,1fr);

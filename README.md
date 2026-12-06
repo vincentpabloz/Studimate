@@ -37,7 +37,10 @@ See [docs/README.md](docs/README.md) for the documentation index.
    `php database/migrations/migrate_microlearning.php` to remove duplicate lesson units and
    enforce one saved set per lesson version. For older databases with non-incrementing subject,
    lesson, or lesson-support IDs, run
-   `php database/migrations/repair_subject_lesson_ids.php` once.
+   `php database/migrations/repair_subject_lesson_ids.php` once. For older databases whose user,
+   quiz, review, recommendation, microlearning, activity, evaluation, or study-tool tables lack
+   primary keys, AUTO_INCREMENT, or unique/foreign keys, run
+   `php database/migrations/repair_remaining_ids.php` once.
 3. Check the local database settings in `config/db.php`.
 4. Copy `.env.example` to `.env` and set the API or email values needed for your installation.
    Keep `.env` private; do not commit it.

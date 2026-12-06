@@ -277,11 +277,14 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         $quizByCourse[(string)$row['course']] = $row;
     }
 
-    $microRowsQuery = $pdo->prepare("SELECT u.course,u.id AS user_id,l.id AS lesson_id,mu.units
+    $microRowsQuery = $pdo->prepare("SELECT u.course,u.id AS user_id,l.id AS lesson_id,mu.units,mu.count_mode,mu.unit_count
         FROM users u
         JOIN subjects s ON s.user_id=u.id
         JOIN lessons l ON l.subject_id=s.id
         JOIN micro_units mu ON mu.lesson_id=l.id AND mu.source_version=l.version AND mu.source_hash=l.content_hash
+          AND mu.id=(SELECT latest.id FROM micro_units latest
+            WHERE latest.lesson_id=l.id AND latest.source_version=l.version AND latest.source_hash=l.content_hash
+            ORDER BY latest.generated_at DESC,latest.id DESC LIMIT 1)
         WHERE u.role='student' AND u.is_active=1$courseCondition");
     $microRowsQuery->execute($courseParams);
     $availableMicro = [];
@@ -293,7 +296,7 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
             continue;
         }
         $course = (string)$row['course'];
-        $key = $course . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'];
+        $key = $course . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'] . ':' . $row['count_mode'] . ':' . (int)$row['unit_count'];
         $availableMicro[$key] = $count;
         $microPossible[$course] = ($microPossible[$course] ?? 0) + $count;
     }
@@ -308,17 +311,22 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         $progressParams[] = $filters['to'] . ' 00:00:00';
     }
     $progressWhere = $progressConditions ? ' AND ' . implode(' AND ', $progressConditions) : '';
-    $microProgressQuery = $pdo->prepare("SELECT u.course,mp.user_id,mp.lesson_id,mp.unit_index
+    $microProgressQuery = $pdo->prepare("SELECT u.course,mp.user_id,mp.lesson_id,mp.unit_index,mp.count_mode,mp.unit_count
         FROM micro_progress mp
         JOIN users u ON u.id=mp.user_id
         JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version
+        JOIN micro_units mu ON mu.lesson_id=l.id AND mu.source_version=l.version AND mu.source_hash=l.content_hash
+          AND mu.count_mode=mp.count_mode AND mu.unit_count=mp.unit_count
+          AND mu.id=(SELECT latest.id FROM micro_units latest
+            WHERE latest.lesson_id=l.id AND latest.source_version=l.version AND latest.source_hash=l.content_hash
+            ORDER BY latest.generated_at DESC,latest.id DESC LIMIT 1)
         WHERE u.role='student' AND u.is_active=1$courseCondition$progressWhere");
     $microProgressQuery->execute(array_merge($courseParams, $progressParams));
     $microDone = [];
     $microCompleted = [];
     foreach ($microProgressQuery->fetchAll() as $row) {
         $course = (string)$row['course'];
-        $lessonKey = $course . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'];
+        $lessonKey = $course . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'] . ':' . $row['count_mode'] . ':' . (int)$row['unit_count'];
         if (!isset($availableMicro[$lessonKey]) || (int)$row['unit_index'] >= $availableMicro[$lessonKey]) {
             continue;
         }

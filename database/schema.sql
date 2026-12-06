@@ -276,9 +276,11 @@ CREATE TABLE IF NOT EXISTS micro_units (
     lesson_id INT NOT NULL,
     source_hash CHAR(64) DEFAULT NULL,
     source_version INT NOT NULL,
+    count_mode ENUM('auto','fixed') NOT NULL DEFAULT 'fixed',
+    unit_count INT NOT NULL DEFAULT 10,
     units LONGTEXT NOT NULL,
     generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY unique_micro_lesson_version (lesson_id, source_version),
+    UNIQUE KEY unique_micro_lesson_version_count (lesson_id, source_version, count_mode, unit_count),
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
 );
 
@@ -287,12 +289,14 @@ CREATE TABLE IF NOT EXISTS micro_progress (
     user_id INT NOT NULL,
     lesson_id INT NOT NULL,
     source_version INT NOT NULL,
+    count_mode ENUM('auto','fixed') NOT NULL DEFAULT 'fixed',
+    unit_count INT NOT NULL DEFAULT 10,
     unit_index INT NOT NULL,
     is_correct TINYINT(1) NOT NULL DEFAULT 0,
     attempts INT NOT NULL DEFAULT 1,
     completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY unique_micro_progress (user_id, lesson_id, source_version, unit_index),
-    KEY idx_micro_lesson_completed (lesson_id, source_version, completed_at),
+    UNIQUE KEY unique_micro_progress_count (user_id, lesson_id, source_version, count_mode, unit_count, unit_index),
+    KEY idx_micro_lesson_completed (lesson_id, source_version, count_mode, unit_count, completed_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
 );

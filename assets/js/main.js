@@ -771,13 +771,7 @@ function initSubjectDeleteConfirmation(){
     const form=pendingForm;
     pendingForm=null;
     dialog.close('confirm');
-    form.dataset.confirmed='true';
-    try{
-      if(typeof form.requestSubmit==='function')form.requestSubmit();
-      else form.submit();
-    }finally{
-      delete form.dataset.confirmed;
-    }
+    HTMLFormElement.prototype.submit.call(form);
   });
 }
 

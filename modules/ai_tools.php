@@ -4,6 +4,7 @@ if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
 require '../includes/content_helpers.php';
 require '../includes/study_helpers.php';
+require_once '../includes/generation_count_helpers.php';
 require_once '../includes/content_reuse_helpers.php';
 require_once '../includes/admin_helpers.php';
 require_once '../includes/page_layout.php';
@@ -13,9 +14,20 @@ $uid=$_SESSION['user_id'];$base='../';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
 $outputTypes=['explanation','quiz','flashcard'];
-$quizCount=15;
-$fcCount=15;
+$countChoices=['auto'=>25,'10'=>10,'15'=>15,'25'=>25];
+$invalidCountModes=[];
+$readCountMode=static function(string $field,string $default)use(&$invalidCountModes,$countChoices):string{
+  $value=$_SERVER['REQUEST_METHOD']==='POST'?($_POST[$field]??$default):($_GET[$field]??$default);
+  if(is_string($value)&&isset($countChoices[$value]))return $value;
+  $invalidCountModes[$field==='quiz_count'?'quiz':'flashcard']=true;
+  return $default;
+};
+$quizCountMode=$readCountMode('quiz_count','15');
+$fcCountMode=$readCountMode('flashcard_count','15');
+$quizCount=$countChoices[$quizCountMode];
+$fcCount=$countChoices[$fcCountMode];
 $wanted=['quiz'=>$quizCount,'flashcard'=>$fcCount,'explanation'=>0];
+$countModes=['quiz'=>$quizCountMode,'flashcard'=>$fcCountMode,'explanation'=>'fixed'];
 $selectedType=$_GET['tab']??'explanation';
 if(!in_array($selectedType,$outputTypes,true))$selectedType='explanation';
 $submittedTypes=$_SERVER['REQUEST_METHOD']==='POST'?($_POST['types']??[]):[$selectedType];
@@ -25,8 +37,7 @@ $submittedLessonId=$_SERVER['REQUEST_METHOD']==='POST'?($_POST['lesson_id']??0):
 if(is_array($submittedLessonId))$submittedLessonId=reset($submittedLessonId);
 if(!$submittedLessonId&&!empty($_GET['lesson_ids']))$submittedLessonId=is_array($_GET['lesson_ids'])?reset($_GET['lesson_ids']):$_GET['lesson_ids'];
 $selectedLessonIds=[];
-$submittedAction=$_POST['action']??'generate';
-$allowExtended=$_SERVER['REQUEST_METHOD']!=='POST'||$submittedAction==='save_outputs'||!empty($_POST['allow_extended']);
+$allowExtended=true;
 if(is_scalar($submittedLessonId)&&(int)$submittedLessonId>0)$selectedLessonIds[]=(int)$submittedLessonId;
 
 // Get all lessons for dropdown (grouped by subject)
@@ -106,25 +117,28 @@ function itemCountOf(string $type,string $content):?int{
   return null;
 }
 
-function studyGenerationKey(string $type,int $n,bool $allowExtended,?int $requestedN=null):string{
-  global $AI_MODEL;
-  return hash('sha256',json_encode([
-    'type'=>$type,'n'=>$n,'requested_n'=>$requestedN??$n,'allow_extended'=>$allowExtended,'model'=>$AI_MODEL,'prompt_version'=>2,
-  ],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+function hasRequestedStudyItemCount(string $type,string $content,int $requested):bool{
+  $count=itemCountOf($type,$content);
+  return $count===null||$count>=$requested;
 }
 
-function studyCacheType(string $type,int $n,bool $allowExtended):string{
+function studyGenerationKey(string $type,int $n,bool $allowExtended,?int $requestedN=null,string $countMode='fixed'):string{
   global $AI_MODEL;
-  return $type.':n'.$n.':extended'.($allowExtended?'1':'0').':model'.substr(hash('sha256',$AI_MODEL),0,12);
+  $settings=[
+    'type'=>$type,'n'=>$n,'requested_n'=>$requestedN??$n,'allow_extended'=>$allowExtended,'model'=>$AI_MODEL,'prompt_version'=>2,
+  ];
+  if($countMode==='auto')$settings['count_mode']='auto';
+  return hash('sha256',json_encode($settings,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+}
+
+function studyCacheType(string $type,int $n,bool $allowExtended,string $countMode='fixed'):string{
+  global $AI_MODEL;
+  $countSuffix=$countMode==='auto'?':countauto':'';
+  return $type.':n'.$n.$countSuffix.':extended'.($allowExtended?'1':'0').':model'.substr(hash('sha256',$AI_MODEL),0,12);
 }
 
 function effectiveItemCount(string $text,int $maximum):int{
-  $words=preg_split('/\s+/u',trim($text),-1,PREG_SPLIT_NO_EMPTY)?:[];
-  $count=count($words);
-  if($count<=150){
-    return min($maximum,max(3,min(5,(int)round(3+2*max(0,$count-50)/100))));
-  }
-  return $maximum;
+  return min($maximum,estimateStudyItemCapacity($text));
 }
 
 function limitStudySource(string $text,int $maxWords=3000):array{
@@ -135,13 +149,14 @@ function limitStudySource(string $text,int $maxWords=3000):array{
   return[rtrim(substr($text,0,$end)),true];
 }
 
-function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $allowExtended,string $generationKey,?array &$reuseInfo=null):?string{
+function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $allowExtended,string $generationKey,string $countMode='fixed',?array &$reuseInfo=null):?string{
   $reuseInfo=null;
   $query=$pdo->prepare('SELECT content FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=?');
   $query->execute([(int)$lesson['id'],$type,$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
   $row=$query->fetch();
   $validationError=null;
-  if($row&&validateStudyOutput($type,(string)$row['content'],$want,$allowExtended,$validationError)!==null){
+  if($row&&validateStudyOutput($type,(string)$row['content'],$want,$allowExtended,$validationError)!==null
+    &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$row['content'],$want))){
     $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
     return $row['content'];
   }
@@ -163,7 +178,8 @@ function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $
   $shared->execute([(int)$lesson['id'],(string)$lesson['content_hash'],(string)($lesson['normalized_content_hash']??''),$type,$generationKey,(string)($lesson['normalized_content_hash']??'')]);
   while($candidate=$shared->fetch()){
     $content=(string)$candidate['content'];
-    if(validateStudyOutput($type,$content,$want,$allowExtended,$validationError)===null)continue;
+    if(validateStudyOutput($type,$content,$want,$allowExtended,$validationError)===null
+      ||($countMode!=='auto'&&!hasRequestedStudyItemCount($type,$content,$want)))continue;
     $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
     $save->execute([(int)$lesson['id'],$type,$content,(string)$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
     $reuseInfo=['original_lesson_id'=>(int)$candidate['source_lesson_id'],'original_user_id'=>(int)$candidate['source_user_id'],'match_type'=>'same','similarity'=>1.0];
@@ -171,7 +187,7 @@ function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $
   }
 
   $semantic=contentReuseFindReusableOutput($pdo,$lesson,$type,$want,$generationKey,$allowExtended);
-  if($semantic!==null){
+  if($semantic!==null&&hasRequestedStudyItemCount($type,(string)$semantic['content'],$want)){
     $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
     $save->execute([(int)$lesson['id'],$type,$semantic['content'],(string)$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
     $reuseInfo=$semantic;
@@ -192,7 +208,7 @@ function storedLessonSource(PDO $pdo,int $userId,array $lesson):string{
   return $content??(string)$lesson['raw_text'];
 }
 
-function generateLessonOutput(string $type,string $text,string $token,int $n,bool $allowExtended,?string &$error=null):?string{
+function generateLessonOutput(string $type,string $text,string $token,int $n,bool $allowExtended,?string &$error=null,string $countMode='fixed'):?string{
   $error=null;
   if(function_exists('set_time_limit'))set_time_limit(125);
   [$system,$user]=buildPrompt($type,$text,$n,$allowExtended);
@@ -202,7 +218,15 @@ function generateLessonOutput(string $type,string $text,string $token,int $n,boo
     if($response===null){$error=$providerError;return null;}
     $validationError=null;
     $validated=validateStudyOutput($type,$response,$n,$allowExtended,$validationError);
-    if($validated!==null)return $validated;
+    if($validated!==null){
+      $actualCount=itemCountOf($type,$validated);
+      if($actualCount!==null&&$actualCount<$n&&$countMode!=='auto'){
+        $error='This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. '
+          .'Choose Auto or a smaller count, or add more text.';
+        return null;
+      }
+      return $validated;
+    }
     if($attempt===0){
       $user.="\n\nYour previous response failed validation: ".$validationError." Return a corrected JSON response, with no markdown or extra text.";
     }
@@ -211,12 +235,14 @@ function generateLessonOutput(string $type,string $text,string $token,int $n,boo
   return null;
 }
 
-function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $type,int $maximum,bool $allowExtended):array{
+function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $type,int $maximum,bool $allowExtended,string $countMode='fixed'):array{
   $text=storedLessonSource($pdo,$userId,$lesson);
   [$text,$truncated]=limitStudySource($text);
   $words=preg_split('/\s+/u',trim($text),-1,PREG_SPLIT_NO_EMPTY)?:[];
-  if(count($words)<50){
-    return['lesson'=>$lesson,'topic'=>null,'text'=>$text,'word_count'=>count($words),'truncated'=>$truncated,'n'=>0,'generation_key'=>''];
+  $wordCount=count($words);
+  $autoQuiz=$countMode==='auto'&&$type!=='explanation';
+  if($wordCount<($autoQuiz?11:50)){
+    return['lesson'=>$lesson,'topic'=>null,'text'=>$text,'word_count'=>$wordCount,'truncated'=>$truncated,'n'=>0,'capacity'=>0,'count_error'=>null,'generation_key'=>''];
   }
   $topic=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id']);
   if(($topic['match_type']??'')==='similar'){
@@ -225,17 +251,24 @@ function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $typ
       $text=$novel;
       [$text,$truncated]=limitStudySource($text);
       $words=preg_split('/\s+/u',trim($text),-1,PREG_SPLIT_NO_EMPTY)?:[];
+      $wordCount=count($words);
     }
   }
-  $count=$type==='explanation'?0:effectiveItemCount($text,$maximum);
+  $capacity=$type==='explanation'?0:effectiveItemCount($text,25);
+  $count=$type==='explanation'?0:($autoQuiz?max(1,$capacity):$maximum);
+  $countError=$type!=='explanation'&&!$autoQuiz&&$maximum>$capacity
+    ?'This lesson can support about '.$capacity.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.'
+    :null;
   return[
     'lesson'=>$lesson,
     'topic'=>$topic,
     'text'=>$text,
-    'word_count'=>count($words),
+    'word_count'=>$wordCount,
     'truncated'=>$truncated,
     'n'=>$count,
-    'generation_key'=>studyGenerationKey($type,$count,$allowExtended,$maximum),
+    'capacity'=>$capacity,
+    'count_error'=>$countError,
+    'generation_key'=>studyGenerationKey($type,$count,$allowExtended,$maximum,$countMode),
   ];
 }
 
@@ -246,20 +279,22 @@ function storeCombinedStudyOutput(PDO $pdo,int $userId,string $cacheKey,string $
   $save->execute([$userId,$cacheKey,$type,json_encode($manifest,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$content]);
 }
 
-function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token,bool $force=false,int $want=0,bool $allowExtended=true):array{
+function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token,bool $force=false,int $want=0,bool $allowExtended=true,string $countMode='fixed'):array{
   $prepared=[];
   $warnings=[];
   foreach($lessons as $lesson){
-    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$want,$allowExtended);
-    if($source['word_count']<50){
+    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$want,$allowExtended,$countMode);
+    $minimumWords=($type!=='explanation'&&$countMode==='auto')?11:50;
+    if($source['word_count']<$minimumWords){
       $message=$source['word_count']<=10?'We couldn\'t read text from this file.':'Add more text so we can create reliable study material.';
       return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$message];
     }
+    if(!empty($source['count_error']))return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$source['count_error']];
     if($source['truncated'])$warnings[]='Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.';
     $prepared[]=$source;
   }
-  $saveGenerationKey=count($prepared)===1?$prepared[0]['generation_key']:studyGenerationKey($type,$want,$allowExtended,$want);
-  $cacheType=studyCacheType($type,$want,$allowExtended);
+  $saveGenerationKey=count($prepared)===1?$prepared[0]['generation_key']:studyGenerationKey($type,$want,$allowExtended,$want,$countMode);
+  $cacheType=studyCacheType($type,$want,$allowExtended,$countMode);
   $cacheKey=studyOutputCacheKey($lessons,$cacheType);
   $sharedCacheKey=sharedStudyOutputCacheKey($lessons,$cacheType);
   if(count($lessons)>1&&!$force){
@@ -288,11 +323,11 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
   foreach($prepared as $source){
     $lesson=$source['lesson'];
     $reuseInfo=null;
-    $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$reuseInfo);
+    $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode,$reuseInfo);
     if($content===null){
       if(!$token)return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
       $generationError=null;
-      $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError);
+      $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError,$countMode);
       if($content===null){
         $reason=$generationError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
         return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$reason];
@@ -306,25 +341,26 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
     $generated[]=$lesson;
   }
 
-  if(count($generated)===1)return['content'=>$generated[0]['tool_content'],'cached'=>!$usedAi,'combined'=>false,'generation_key'=>$saveGenerationKey,'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
+  if(count($generated)===1)return['content'=>$generated[0]['tool_content'],'cached'=>!$usedAi,'combined'=>false,'generation_key'=>$saveGenerationKey,'n'=>$prepared[0]['n'],'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
   $content=mergeStoredStudyContent($generated,$type);
   if($content===null)return['content'=>null,'cached'=>false,'combined'=>true,'error'=>'Stored outputs could not be combined.'];
   storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$generated,$content);
   storeCombinedStudyOutput($pdo,$userId,$sharedCacheKey,$type,$generated,$content);
-  return['content'=>$content,'cached'=>!$usedAi,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
+  return['content'=>$content,'cached'=>!$usedAi,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'n'=>array_sum(array_column($prepared,'n')),'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
 }
 
-function getCachedOutput(PDO $pdo,int $userId,string $type,array $lessons,int $want=0,bool $allowExtended=true):?array{
+function getCachedOutput(PDO $pdo,int $userId,string $type,array $lessons,int $want=0,bool $allowExtended=true,string $countMode='fixed'):?array{
   if(!$lessons)return null;
   $prepared=[];
   $warnings=[];
   foreach($lessons as $lesson){
-    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$want,$allowExtended);
-    if($source['word_count']<50)return null;
+    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$want,$allowExtended,$countMode);
+    $minimumWords=($type!=='explanation'&&$countMode==='auto')?11:50;
+    if($source['word_count']<$minimumWords||!empty($source['count_error']))return null;
     if($source['truncated'])$warnings[]='Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.';
     $prepared[]=$source;
   }
-  $cacheType=studyCacheType($type,$want,$allowExtended);
+  $cacheType=studyCacheType($type,$want,$allowExtended,$countMode);
   $cacheKey=studyOutputCacheKey($lessons,$cacheType);
   $sharedCacheKey=sharedStudyOutputCacheKey($lessons,$cacheType);
   if(count($lessons)>1){
@@ -344,7 +380,7 @@ function getCachedOutput(PDO $pdo,int $userId,string $type,array $lessons,int $w
   $withContent=[];
   foreach($prepared as $source){
     $lesson=$source['lesson'];
-    $content=cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key']);
+    $content=cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode);
     if($content===null)return null;
     $lesson['tool_content']=$content;
     $withContent[]=$lesson;
@@ -393,7 +429,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           !hash_equals((string)$pending['content_hash'],(string)$pendingLesson['content_hash'])||
           (int)$pending['source_version']!==(int)$pendingLesson['version']||
           empty($pending['generation_key'])||
-          validateStudyOutput($type,(string)($pending['content']??''),$wanted[$type]??0,!empty($pending['allow_extended']),$pendingValidationError)===null){
+          validateStudyOutput($type,(string)($pending['content']??''),(int)($pending['n']??($wanted[$type]??0)),!empty($pending['allow_extended']),$pendingValidationError)===null){
           continue;
         }
         $token=$postedTokens[$type]??'';
@@ -433,7 +469,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
     $newPendingOutputs=[];
     foreach($selectedTypes as $type){
-      $res=getOrGen($pdo,$uid,$type,$selectedLessons,$AI_KEY,$force,(int)($wanted[$type]??0),$allowExtended);
+      if(isset($invalidCountModes[$type])){
+        $outputErrors[$type]='Choose Auto, 10, 15, or 25 for this output.';
+        continue;
+      }
+      $res=getOrGen($pdo,$uid,$type,$selectedLessons,$AI_KEY,$force,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
       logActivity($pdo,(int)$uid,$type,!empty($res['cached'])?'cache':'ai',empty($res['error'])?'ok':'error',$res['error']??null);
       if($res['content']!==null){
         foreach(($res['source_events']??[]) as $sourceEvent){
@@ -459,7 +499,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             'type'=>$type,
             'content_hash'=>(string)$lesson['content_hash'],
             'source_version'=>(int)$lesson['version'],
-            'generation_key'=>(string)($res['generation_key']??studyGenerationKey($type,(int)($wanted[$type]??0),$allowExtended,(int)($wanted[$type]??0))),
+            'generation_key'=>(string)($res['generation_key']??studyGenerationKey($type,(int)($wanted[$type]??0),$allowExtended,(int)($wanted[$type]??0),$countModes[$type]??'fixed')),
+            'n'=>(int)($res['n']??($wanted[$type]??0)),
             'allow_extended'=>$allowExtended,
             'content'=>$res['content'],
             'created_at'=>time(),
@@ -483,14 +524,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       (int)$pending['source_version']===(int)$lesson['version']){
       $outputResults[$type]=$pending['content'];
     }else{
-      $res=getCachedOutput($pdo,$uid,$type,$selectedLessons,(int)($wanted[$type]??0),$allowExtended);
+      $res=getCachedOutput($pdo,$uid,$type,$selectedLessons,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
       if($res){$outputResults[$type]=$res['content'];if(!empty($res['warning']))$outputWarnings[$type]=$res['warning'];$wasCached=true;}
     }
   }
 }
 foreach($outputTypes as $type){
   if($selectedLessons&&!isset($outputResults[$type])&&!isset($outputErrors[$type])){
-    $res=getCachedOutput($pdo,$uid,$type,$selectedLessons,(int)($wanted[$type]??0),$allowExtended);
+    $res=getCachedOutput($pdo,$uid,$type,$selectedLessons,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
     if($res){$outputResults[$type]=$res['content'];if(!empty($res['warning']))$outputWarnings[$type]=$res['warning'];$wasCached=true;}
   }
 }
@@ -528,7 +569,7 @@ include '../includes/sidebar.php';
       <p class="text-sm text-muted">Add a lesson before requesting study tools.</p>
       <?php else:?>
       <label for="lessonSelect" class="sr-only">Lesson</label>
-      <select id="lessonSelect" class="form-control ai-lesson-select" onchange="window.location.href='ai_tools.php?lesson_id='+encodeURIComponent(this.value)+'&tab=<?=htmlspecialchars($selectedType,ENT_QUOTES)?>'">
+      <select id="lessonSelect" class="form-control ai-lesson-select" onchange="window.location.href='ai_tools.php?lesson_id='+encodeURIComponent(this.value)+'&tab=<?=htmlspecialchars($selectedType,ENT_QUOTES)?>&quiz_count=<?=rawurlencode($quizCountMode)?>&flashcard_count=<?=rawurlencode($fcCountMode)?>'">
         <?php $currentSubject='';foreach($lessonList as $option):?>
         <?php if($currentSubject!==$option['subject_name']):?>
         <?php if($currentSubject!=='')echo '</optgroup>'; $currentSubject=$option['subject_name'];?>
@@ -557,8 +598,8 @@ include '../includes/sidebar.php';
             <div class="output-picker ai-output-picker" role="group" aria-label="Study outputs">
               <?php foreach([
                 'explanation'=>['Summary','fa-align-left','Key ideas of the lesson in a short read.'],
-                'quiz'=>['Quiz','fa-question-circle',$quizCount.' questions to test what you know.'],
-                'flashcard'=>['Flashcards','fa-clone',$fcCount.' cards for quick recall practice.'],
+                'quiz'=>['Quiz','fa-question-circle','Choose how many questions to generate.'],
+                'flashcard'=>['Flashcards','fa-clone','Choose how many cards to generate.'],
               ] as $type=>$option):?>
               <label class="ai-output-option">
                 <input type="checkbox" name="types[]" value="<?=$type?>" <?=in_array($type,$selectedTypes,true)?'checked':''?>>
@@ -567,6 +608,23 @@ include '../includes/sidebar.php';
                 <span class="ai-output-description"><?=htmlspecialchars($option[2])?></span>
               </label>
               <?php endforeach;?>
+            </div>
+            <div class="ai-count-options">
+              <label for="quizCountSelect">Quiz question count
+                <select id="quizCountSelect" class="form-control" name="quiz_count">
+                  <?php foreach(['auto'=>'Auto (recommended)','10'=>'10','15'=>'15','25'=>'25'] as $value=>$label):?>
+                  <option value="<?=htmlspecialchars($value,ENT_QUOTES)?>" <?=$quizCountMode===$value?'selected':''?>><?=htmlspecialchars($label)?></option>
+                  <?php endforeach;?>
+                </select>
+              </label>
+              <label for="flashcardCountSelect">Flashcard count
+                <select id="flashcardCountSelect" class="form-control" name="flashcard_count">
+                  <?php foreach(['auto'=>'Auto (recommended)','10'=>'10','15'=>'15','25'=>'25'] as $value=>$label):?>
+                  <option value="<?=htmlspecialchars($value,ENT_QUOTES)?>" <?=$fcCountMode===$value?'selected':''?>><?=htmlspecialchars($label)?></option>
+                  <?php endforeach;?>
+                </select>
+              </label>
+              <p class="text-sm text-muted">Auto generates as many items as the lesson supports. Choosing a fixed number that is too high suggests a feasible count.</p>
             </div>
           </div>
         </section>
@@ -582,10 +640,6 @@ include '../includes/sidebar.php';
             <span>Outputs</span>
             <strong data-ai-output-summary><?=htmlspecialchars(implode(', ',$selectedOutputLabels)?:'None selected')?></strong>
           </div>
-          <label class="text-sm ai-fresh-label" style="display:flex;gap:8px;align-items:flex-start">
-            <input type="checkbox" name="allow_extended" value="1" <?=$allowExtended?'checked':''?>>
-            <span>Include related topic knowledge <span class="text-muted">(turn off for “Only from my file”)</span></span>
-          </label>
           <?php if($selectedLessons):?>
           <label class="text-sm ai-fresh-label"><input type="checkbox" name="force_regenerate" value="1"> Generate a fresh version</label>
           <button type="submit" class="btn btn-primary ai-generate-button"><i class="fas fa-play" aria-hidden="true"></i> Generate</button>

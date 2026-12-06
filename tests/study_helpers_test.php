@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../includes/study_helpers.php';
+require __DIR__ . '/../includes/generation_count_helpers.php';
 
 $quiz = parseQuiz("Q: Which option is correct?\nA: First\nB: Second\nC: Third\nD: Fourth\nANSWER: C");
 if (count($quiz) !== 1 || $quiz[0]['question'] !== 'Which option is correct?' || $quiz[0]['options'][2] !== 'Third' || $quiz[0]['correct'] !== 2) {
@@ -13,6 +14,23 @@ if (count($flashcards) !== 2 || $flashcards[1] !== ['front' => 'Second term', 'b
 
 if (parseQuiz('Invalid quiz') !== [] || parseFC('Invalid flashcards') !== []) {
     throw new RuntimeException('Invalid saved content should not produce study items.');
+}
+
+$capacityCases = [
+    0 => 0,
+    49 => 0,
+    50 => 3,
+    100 => 4,
+    150 => 5,
+    249 => 9,
+    250 => 10,
+    625 => 25,
+    1000 => 25,
+];
+foreach ($capacityCases as $wordCount => $expected) {
+    if (estimateStudyItemCapacity(str_repeat('word ', $wordCount)) !== $expected) {
+        throw new RuntimeException('Short lesson capacity estimates should enforce the supported count limits.');
+    }
 }
 
 $prompts = [

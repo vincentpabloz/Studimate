@@ -201,7 +201,8 @@ include '../includes/sidebar.php';
       </div>
     </div>
     <!-- ADD LESSON BUTTON -->
-    <a class="btn btn-primary subject-hero-add" href="lessons.php?subject_id=<?=$sid?>&amp;add=1">
+    <a class="btn btn-primary subject-hero-add" href="lessons.php?subject_id=<?=$sid?>&amp;add=1"
+       onclick="openModal('addLessonModal'); return false;">
       <i class="fas fa-plus"></i> Add Lesson
     </a>
   </div>
@@ -384,8 +385,7 @@ renderModulePageLayout([
 
 <script src="https://unpkg.com/lucide@1.56.0"></script>
 <?php
-$extraJs="if(window.lucide){window.lucide.createIcons();}".(($editLesson||$err)?"document.addEventListener('DOMContentLoaded',()=>openModal('addLessonModal'));":"
-document.addEventListener('DOMContentLoaded',()=>{
+$extraJs="if(window.lucide){window.lucide.createIcons();}document.addEventListener('DOMContentLoaded',()=>{
   const form=document.getElementById('lessonForm');
   const textMode=document.getElementById('lessonTextMode');
   const fileMode=document.getElementById('lessonFileMode');
@@ -430,8 +430,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   ['dragenter','dragover'].forEach(type=>dropZone.addEventListener(type,event=>{event.preventDefault();dropZone.classList.add('drag-active');}));
   ['dragleave','drop'].forEach(type=>dropZone.addEventListener(type,event=>{event.preventDefault();dropZone.classList.remove('drag-active');}));
   dropZone.addEventListener('drop',event=>showFile(event.dataTransfer.files[0]));
-});
-");
+});";
+if($openLessonModal)$extraJs.="document.addEventListener('DOMContentLoaded',()=>openModal('addLessonModal'));";
 if($success!==''){
   $extraJs.="document.addEventListener('DOMContentLoaded',()=>showToast('Lesson action completed.','success'));";
 }elseif($err!==''){

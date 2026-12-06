@@ -75,11 +75,11 @@ $weak->execute([$uid]);$weakTopics=$weak->fetchAll();
 // Microlearning: tracked on its own so quick checks never change quiz scores or the review schedule.
 $microLessons=[];$microChecked=0;$microCorrect=0;
 try{
-  $mu=$pdo->prepare("SELECT l.id,l.title,s.id AS subject_id,s.subject_name,mu.units FROM micro_units mu JOIN lessons l ON l.id=mu.lesson_id AND l.version=mu.source_version AND l.content_hash=mu.source_hash JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? ORDER BY mu.generated_at DESC,mu.id DESC");
+  $mu=$pdo->prepare("SELECT l.id,l.title,s.id AS subject_id,s.subject_name,mu.units,mu.count_mode,mu.unit_count FROM micro_units mu JOIN lessons l ON l.id=mu.lesson_id AND l.version=mu.source_version AND l.content_hash=mu.source_hash JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? ORDER BY mu.generated_at DESC,mu.id DESC");
   $mu->execute([$uid]);$microRows=$mu->fetchAll();
-  $mp=$pdo->prepare("SELECT mp.lesson_id,COUNT(*) AS checked,COALESCE(SUM(mp.is_correct),0) AS correct FROM micro_progress mp JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version JOIN subjects s ON s.id=l.subject_id AND s.user_id=? WHERE mp.user_id=? GROUP BY mp.lesson_id");
+  $mp=$pdo->prepare("SELECT mp.lesson_id,mp.count_mode,mp.unit_count,COUNT(*) AS checked,COALESCE(SUM(mp.is_correct),0) AS correct FROM micro_progress mp JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version JOIN subjects s ON s.id=l.subject_id AND s.user_id=? WHERE mp.user_id=? GROUP BY mp.lesson_id,mp.count_mode,mp.unit_count");
   $mp->execute([$uid,$uid]);$microProg=[];
-  foreach($mp->fetchAll() as $r)$microProg[(int)$r['lesson_id']]=$r;
+  foreach($mp->fetchAll() as $r)$microProg[(int)$r['lesson_id'].':'.$r['count_mode'].':'.(int)$r['unit_count']]=$r;
   $seenMicroLessons=[];
   foreach($microRows as $r){
     $lessonId=(int)$r['id'];
@@ -88,7 +88,8 @@ try{
     $microUnits=json_decode((string)$r['units'],true);
     $total=is_array($microUnits)?count($microUnits):0;
     if($total<1)continue;
-    $prog=$microProg[$lessonId]??['checked'=>0,'correct'=>0];
+    $variantKey=$lessonId.':'.$r['count_mode'].':'.(int)$r['unit_count'];
+    $prog=$microProg[$variantKey]??['checked'=>0,'correct'=>0];
     $checked=min((int)$prog['checked'],$total);$correct=min((int)$prog['correct'],$checked);
     $microLessons[]=['id'=>$lessonId,'title'=>$r['title'],'subjectId'=>(int)$r['subject_id'],'subject'=>$r['subject_name'],'total'=>$total,'checked'=>$checked,'correct'=>$correct];
     $microChecked+=$checked;$microCorrect+=$correct;

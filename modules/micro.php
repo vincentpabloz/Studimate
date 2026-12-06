@@ -13,6 +13,12 @@ $uid=(int)$_SESSION['user_id'];$base='../';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
 $AI_KEY=getenv('GEMINI_API_KEY')?:($_ENV['GEMINI_API_KEY']??'');
+$submittedUnitCount=$_SERVER['REQUEST_METHOD']==='POST'?($_POST['unit_count']??'10'):($_GET['unit_count']??'10');
+$validUnitCounts=['auto'=>null,'10'=>10,'15'=>15,'25'=>25];
+$invalidUnitCount=!is_string($submittedUnitCount)||!array_key_exists($submittedUnitCount,$validUnitCounts);
+$countQueryValue=$invalidUnitCount?'10':$submittedUnitCount;
+$selectedUnitCount=$invalidUnitCount?10:$validUnitCounts[$submittedUnitCount];
+$countMode=$invalidUnitCount?'fixed':($submittedUnitCount==='auto'?'auto':'fixed');
 
 // All lessons of this student, grouped by subject in the dropdown.
 $allLessons=$pdo->prepare("SELECT l.id,l.title,s.subject_name FROM lessons l JOIN subjects s ON l.subject_id=s.id WHERE s.user_id=? ORDER BY s.subject_name,l.title");
@@ -28,15 +34,35 @@ if($requestedId){
 }
 $lesson_id=$lesson?(int)$lesson['id']:0;
 
-$error='';
+$sourceText=$lesson?microLessonText($pdo,$uid,$lesson):'';
+$sourceWords=microWordCount($sourceText);
+$sourceCapacity=estimateStudyItemCapacity($sourceText);
+$autoCapacity=max(1,$sourceCapacity);
+$preflightError=null;
+if($lesson&&$sourceWords<=10){
+  $preflightError='We couldn\'t read text from this file.';
+}elseif($lesson&&$countMode!=='auto'&&$sourceWords<50){
+  $preflightError='Add more text so we can create reliable study material.';
+}elseif($lesson&&$countMode==='fixed'&&$selectedUnitCount>$sourceCapacity){
+  $preflightError='This lesson can support about '.$sourceCapacity.' reliable microlearning units. Choose Auto or a smaller count, or add more text.';
+}
+$error=$_SERVER['REQUEST_METHOD']==='POST'?'':($preflightError??'');
 if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){
     $error='Your session expired. Reload the page and try again.';
   }elseif(!$lesson){
     $error='Choose a lesson that belongs to your account.';
+  }elseif($invalidUnitCount){
+    $error='Choose Auto, 10, 15, or 25 microlearning units.';
+  }elseif($preflightError){
+    $error=$preflightError;
   }else{
     $force=!empty($_POST['force_regenerate']);
-    $cachedUnits=!$force?microLoad($pdo,$lesson):null;
+    $cachedUnits=!$force?microLoad($pdo,$lesson,$selectedUnitCount,$countMode):null;
+    if($cachedUnits!==null&&($countMode==='fixed'&&count($cachedUnits)!==$selectedUnitCount
+      ||$countMode==='auto'&&count($cachedUnits)>$autoCapacity)){
+      $cachedUnits=null;
+    }
     if(!$force&&$cachedUnits!==null){
       $match=contentReuseFindBestMatch($pdo,$lesson);
       $reuse=$match?[
@@ -47,7 +73,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       ]:null;
       contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','reused',$reuse);
       logActivity($pdo,$uid,'microlearning','cache');
-      header('Location: micro.php?lesson_id='.$lesson_id.'&open=1');
+      header('Location: micro.php?lesson_id='.$lesson_id.'&unit_count='.urlencode((string)($submittedUnitCount==='auto'?'auto':$selectedUnitCount)).'&open=1');
       exit;
     }elseif(!$AI_KEY){
       $error='AI is not configured. Add GEMINI_API_KEY to the .env file.';
@@ -58,23 +84,28 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         if(trim($novel)!=='')$lesson['_novel_source']=$novel;
       }
       $genError=null;
-      $generated=microGenerate($pdo,$uid,$lesson,$AI_KEY,$genError);
+      $generated=microGenerate($pdo,$uid,$lesson,$AI_KEY,$genError,$selectedUnitCount,$countMode);
       logActivity($pdo,$uid,'microlearning','ai',$generated===null?'error':'ok',$genError);
       if($generated===null){
         $error=$genError??'AI could not generate the units. Try again.';
       }else{
-        microSave($pdo,$lesson,$generated);
+        microSave($pdo,$lesson,$generated,$countMode);
         contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','generated');
-        if($force)microResetProgress($pdo,$uid,$lesson);
-        header('Location: micro.php?lesson_id='.$lesson_id.'&generated=1');
+        if($force)microResetProgress($pdo,$uid,$lesson,count($generated),$countMode);
+        header('Location: micro.php?lesson_id='.$lesson_id.'&unit_count='.urlencode((string)($submittedUnitCount==='auto'?'auto':$selectedUnitCount)).'&generated=1');
         exit;
       }
     }
   }
 }
 
-$units=$lesson?microLoad($pdo,$lesson):null;
-$progress=$units?microProgress($pdo,$uid,$lesson):[];
+$units=$lesson&&!$preflightError?microLoad($pdo,$lesson,$selectedUnitCount,$countMode):null;
+if($units!==null&&($countMode==='fixed'&&count($units)!==$selectedUnitCount
+  ||$countMode==='auto'&&count($units)>$autoCapacity)){
+  $units=null;
+}
+$activeUnitCount=$units?count($units):0;
+$progress=$units?microProgress($pdo,$uid,$lesson,$activeUnitCount,$countMode):[];
 $start=0;
 if($units){
   foreach(array_keys($units) as $i){if(!isset($progress[$i])){$start=$i;break;}}
@@ -89,6 +120,8 @@ if($units){
   $microData=json_encode([
     'lessonId'=>$lesson_id,
     'csrf'=>$csrfToken,
+    'unitCount'=>$activeUnitCount,
+    'countMode'=>$countMode,
     'units'=>$clientUnits,
     'progress'=>(object)$progress,
     'start'=>$start,
@@ -182,7 +215,7 @@ function choose(choice,btns,fb){
   var at=idx;
   for(var i=0;i<btns.length;i++)btns[i].disabled=true;
   fb.textContent='Checking...';fb.style.color='var(--text-light)';
-  fetch('save_micro.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:D.csrf,lesson_id:D.lessonId,unit_index:at,choice:choice})})
+  fetch('save_micro.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csrf_token:D.csrf,lesson_id:D.lessonId,unit_index:at,choice:choice,unit_count:D.unitCount,count_mode:D.countMode})})
   .then(function(r){return r.json();})
   .then(function(res){
     if(!res||res.error){fb.textContent=(res&&res.error)||'Could not save. Try again.';fb.style.color='var(--danger)';for(var i=0;i<btns.length;i++)btns[i].disabled=false;return;}
@@ -253,7 +286,7 @@ include '../includes/sidebar.php';
       <div class="micro-control-row">
         <div class="micro-lesson-field">
           <label for="lessonSelect" class="text-sm">Lesson</label>
-          <select id="lessonSelect" class="form-control micro-lesson-select" onchange="window.location.href='micro.php?lesson_id='+encodeURIComponent(this.value)">
+          <select id="lessonSelect" class="form-control micro-lesson-select" onchange="window.location.href='micro.php?lesson_id='+encodeURIComponent(this.value)+'&unit_count=<?=rawurlencode($countQueryValue)?>'">
             <?php $currentSubject='';foreach($lessonList as $option):?>
             <?php if($currentSubject!==$option['subject_name']):?>
             <?php if($currentSubject!=='')echo '</optgroup>'; $currentSubject=$option['subject_name'];?>
@@ -267,6 +300,13 @@ include '../includes/sidebar.php';
         <form method="POST" class="micro-action-form">
           <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
           <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
+          <label for="microUnitCount" class="text-sm micro-count-field">Units
+            <select id="microUnitCount" class="form-control" name="unit_count">
+              <?php foreach(['auto'=>'Auto','10'=>'10','15'=>'15','25'=>'25'] as $value=>$label):?>
+              <option value="<?=htmlspecialchars($value,ENT_QUOTES)?>" <?=$submittedUnitCount===$value?'selected':''?>><?=htmlspecialchars($label)?></option>
+              <?php endforeach;?>
+            </select>
+          </label>
           <button type="submit" class="btn btn-primary micro-action-button"><i class="fas fa-bolt"></i> <?=$units?'Open saved units':'Generate microlearning units'?></button>
           <?php if($units):?>
           <label class="text-sm micro-fresh-label"><input type="checkbox" name="force_regenerate" value="1"> Generate a fresh version (resets unit progress)</label>
