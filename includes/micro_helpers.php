@@ -2,6 +2,8 @@
 // Microlearning helpers: split a lesson into short units, each with a quick check question.
 // Requires includes/content_helpers.php (combineLessonChunkContent) to be loaded by the page.
 
+require_once __DIR__ . '/content_reuse_helpers.php';
+
 const MICRO_MAX_UNITS = 30;
 const MICRO_TARGET_UNITS = 10; // 10 units per lesson, each with one quick-check question
 
@@ -162,6 +164,9 @@ function microGemini(string $prompt, string $apiKey, ?string &$error = null): ?s
 
 function microLessonText(PDO $pdo, int $userId, array $lesson): string
 {
+    if (isset($lesson['_novel_source'])) {
+        return (string)$lesson['_novel_source'];
+    }
     $query = $pdo->prepare('SELECT kc.content FROM lesson_chunks lc JOIN lessons l ON l.id=lc.lesson_id JOIN subjects s ON s.id=l.subject_id JOIN knowledge_chunks kc ON kc.id=lc.knowledge_chunk_id WHERE s.user_id=? AND lc.lesson_id=? AND lc.source_version=? ORDER BY lc.chunk_index');
     $query->execute([$userId, (int)$lesson['id'], (int)($lesson['version'] ?? 1)]);
     $content = combineLessonChunkContent($query->fetchAll());
@@ -214,6 +219,33 @@ function microLoad(PDO $pdo, array $lesson): ?array
         if (!is_array($units) || !$units) { continue; }
         microSave($pdo, $lesson, $units);
         return $units;
+    }
+
+    $match = contentReuseFindBestMatch($pdo, $lesson);
+    if ($match && in_array($match['match_type'], ['same', 'similar'], true)) {
+        $topic = contentReuseEnsureTopicGroup($pdo, (int)$lesson['id']);
+        $novelSource = $match['match_type'] === 'similar'
+            ? contentReuseNovelLessonSource($pdo, $lesson, (int)$topic['topic_group_id'])
+            : null;
+        if ($novelSource === null || trim($novelSource) === '') {
+          $semantic = $pdo->prepare('
+            SELECT mu.units
+            FROM micro_units mu
+            JOIN lessons source_lesson ON source_lesson.id=mu.lesson_id
+            WHERE source_lesson.id<>?
+              AND source_lesson.topic_group_id=?
+              AND mu.source_hash=source_lesson.content_hash
+              AND mu.source_version=source_lesson.version
+            ORDER BY mu.generated_at ASC
+          ');
+          $semantic->execute([(int)$lesson['id'], (int)$topic['topic_group_id']]);
+          while ($row = $semantic->fetch()) {
+              $units = json_decode((string)$row['units'], true);
+              if (!is_array($units) || !$units) { continue; }
+              microSave($pdo, $lesson, $units);
+              return $units;
+          }
+        }
     }
     return null;
 }

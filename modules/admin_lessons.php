@@ -47,11 +47,11 @@ $stats=$pdo->query("
       WHERE st.source_version=l.version AND st.source_hash=l.content_hash) AS generated_lessons,
     (SELECT COUNT(DISTINCT d.lesson_id) FROM documents d
       JOIN lessons l ON l.id=d.lesson_id) AS lessons_with_files,
-    (SELECT COUNT(*) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id
+    (SELECT COUNT(DISTINCT st.lesson_id) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id
       WHERE st.type='explanation' AND st.source_version=l.version AND st.source_hash=l.content_hash) AS summaries,
-    (SELECT COUNT(*) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id
+    (SELECT COUNT(DISTINCT st.lesson_id) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id
       WHERE st.type='quiz' AND st.source_version=l.version AND st.source_hash=l.content_hash) AS quizzes,
-    (SELECT COUNT(*) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id
+    (SELECT COUNT(DISTINCT st.lesson_id) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id
       WHERE st.type='flashcard' AND st.source_version=l.version AND st.source_hash=l.content_hash) AS flashcards
 ")->fetch();
 

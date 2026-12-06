@@ -24,11 +24,15 @@ if (!$lesson) {
     exit('Lesson not found.');
 }
 
-$toolQuery = $pdo->prepare('SELECT type,content FROM study_tools WHERE lesson_id=? AND source_version=? AND source_hash=?');
+$toolQuery = $pdo->prepare('SELECT id,type,content FROM study_tools WHERE lesson_id=? AND source_version=? AND source_hash=? ORDER BY generated_at DESC,id DESC');
 $toolQuery->execute([$lessonId, (int)$lesson['version'], $lesson['content_hash']]);
 $savedOutputs = [];
+$savedOutputIds = [];
 foreach ($toolQuery->fetchAll() as $output) {
-    $savedOutputs[$output['type']] = $output['content'];
+    if (!isset($savedOutputs[$output['type']])) {
+        $savedOutputs[$output['type']] = $output['content'];
+        $savedOutputIds[$output['type']] = (int)$output['id'];
+    }
 }
 
 $documentQuery = $pdo->prepare('
@@ -52,6 +56,9 @@ $csrfToken = $_SESSION['csrf_token'] ?? bin2hex(random_bytes(32));
 $_SESSION['csrf_token'] = $csrfToken;
 $quizQuestions = isset($savedOutputs['quiz']) ? parseQuiz($savedOutputs['quiz']) : [];
 $flashcards = isset($savedOutputs['flashcard']) ? parseFC($savedOutputs['flashcard']) : [];
+$hasExtendedItems = (bool)array_filter(array_merge($quizQuestions, $flashcards), static function ($item) {
+    return ($item['source'] ?? 'document') === 'extended';
+});
 
 $pageTitle = htmlspecialchars($lesson['title']) . ' – Study – StudiMate';
 $topbarTitle = 'Study';
@@ -135,6 +142,9 @@ include '../includes/sidebar.php';
           <span>Last score: <?=(int)$quizStatus['latest']['score']?>/<?=(int)$quizStatus['latest']['total']?></span>
           <?php endif;?>
         </div>
+        <?php if(array_filter($quizQuestions, static function($item){return ($item['source']??'')==='extended';})):?>
+        <p class="text-sm text-muted">Extended items come from general knowledge, not your file.</p>
+        <?php endif;?>
         <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('quiz')">
           <i class="fas fa-play" aria-hidden="true"></i> Start quiz
         </button>
@@ -158,6 +168,9 @@ include '../includes/sidebar.php';
           <span><?=count($flashcards)?> cards</span>
           <span>Flip to reveal</span>
         </div>
+        <?php if(array_filter($flashcards, static function($item){return ($item['source']??'')==='extended';})):?>
+        <p class="text-sm text-muted">Extended items come from general knowledge, not your file.</p>
+        <?php endif;?>
         <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('flashcard')">
           <i class="fas fa-clone" aria-hidden="true"></i> Start flashcards
         </button>
@@ -193,12 +206,16 @@ renderModulePageLayout([
       <div class="study-progress-track" aria-hidden="true"><span id="studyProgressBar"></span></div>
     </header>
     <div class="modal-body study-modal-body">
+      <p id="studyExtendedNote" class="text-sm text-muted" <?=$hasExtendedItems?'':'hidden'?>>Extended items come from general knowledge, not your file.</p>
       <div id="studyQuizMode" class="study-mode" hidden>
         <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibility…</div>
         <div id="studyQuizQuestion" hidden>
+          <div id="studyQuestionSource" class="badge badge-warning" hidden>Extended</div>
           <h3 class="study-question" id="studyQuestion"></h3>
           <div class="study-options" id="studyOptions"></div>
           <div class="study-feedback" id="studyFeedback" aria-live="polite"></div>
+          <button type="button" class="btn btn-outline btn-pill btn-sm" data-study-report="quiz">Report wrong</button>
+          <span class="text-sm text-muted" id="studyQuizReportStatus" role="status" aria-live="polite"></span>
         </div>
         <section id="studyQuizResults" class="study-results" aria-live="polite" hidden>
           <div class="study-results-icon" aria-hidden="true"><i class="fas fa-chart-line"></i></div>
@@ -218,14 +235,17 @@ renderModulePageLayout([
         </section>
       </div>
       <div id="studyFlashcardMode" class="study-mode" hidden>
+        <div id="studyFlashcardSource" class="badge badge-warning" hidden>Extended</div>
         <?php foreach ($flashcards as $index => $card): ?>
-        <div class="fc-scene study-fc-scene" id="studyFc<?=$index?>" role="button" tabindex="-1" aria-pressed="false" aria-label="Flashcard question: <?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?>. Flip to reveal the answer" onclick="window.flipStudyCard(this)">
+        <div class="fc-scene study-fc-scene" id="studyFc<?=$index?>" data-source="<?=htmlspecialchars($card['source']??'document', ENT_QUOTES, 'UTF-8')?>" role="button" tabindex="-1" aria-pressed="false" aria-label="Flashcard question: <?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?>. Flip to reveal the answer" onclick="window.flipStudyCard(this)">
           <div class="fc-inner">
             <div class="fc-front"><div class="fc-label">Question</div><div class="fc-text"><?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?></div></div>
             <div class="fc-back" hidden><div class="fc-label">Answer</div><div class="fc-text"><?=htmlspecialchars($card['back'], ENT_QUOTES, 'UTF-8')?></div></div>
           </div>
         </div>
         <?php endforeach; ?>
+        <button type="button" class="btn btn-outline btn-pill btn-sm" data-study-report="flashcard">Report wrong</button>
+        <span class="text-sm text-muted" id="studyFlashcardReportStatus" role="status" aria-live="polite"></span>
         <p class="fc-hint">Click card to flip · Use arrow keys to navigate</p>
       </div>
     </div>
@@ -244,7 +264,11 @@ $quizStatusJson = json_encode($quizStatus, JSON_HEX_TAG | JSON_HEX_APOS | JSON_H
 $extraJs = 'window.showStudyTab=function(key){["file","explanation","quiz","flashcard"].forEach(function(name){var tab=document.getElementById("study-tab-"+name);var panel=document.getElementById("study-panel-"+name);var active=name===key;if(tab)tab.setAttribute("aria-selected",active?"true":"false");if(panel)panel.style.display=active?"block":"none";});var page=document.querySelector(".study-page");if(page)page.classList.toggle("study-summary-active",key==="explanation");history.replaceState(null,"","study.php?lesson_id='. $lessonId .'&tab="+encodeURIComponent(key));};';
 if ($quizQuestions || $flashcards) {
     $extraJs .= 'initStudyModal('.($quizJson ?: '[]').','.($quizStatusJson ?: '{"attempts":[],"latest":null,"eligible":true}').','.$flashcardCount.','. $lessonId .','
-        .json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT).');';
+        .json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT).','
+        .json_encode([
+            'quiz' => $savedOutputIds['quiz'] ?? 0,
+            'flashcard' => $savedOutputIds['flashcard'] ?? 0,
+        ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT).');';
 }
 include '../includes/footer.php';
 ?>

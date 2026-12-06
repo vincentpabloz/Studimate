@@ -75,6 +75,94 @@ function mergeStoredStudyContent(array $lessons, string $type): ?string
         }
     }
 
+    if (function_exists('decodeStudyJson')) {
+        $structured = [];
+        foreach ($lessons as $lesson) {
+            $decoded = decodeStudyJson((string)$lesson['tool_content']);
+            if (!$decoded) {
+                $structured = [];
+                break;
+            }
+            $structured[] = $decoded;
+        }
+        if (count($structured) === count($lessons)) {
+            $topics = [];
+            foreach ($structured as $output) {
+                if (!empty($output['topic']) && !in_array($output['topic'], $topics, true)) {
+                    $topics[] = $output['topic'];
+                }
+            }
+            if ($type === 'quiz' || $type === 'flashcard') {
+                $field = $type === 'quiz' ? 'questions' : 'flashcards';
+                $items = [];
+                $seen = [];
+                foreach ($structured as $output) {
+                    foreach (($output[$field] ?? []) as $item) {
+                        $label = $type === 'quiz' ? ($item['question'] ?? '') : ($item['front'] ?? '');
+                        $identity = function_exists('studyIdentity') ? studyIdentity((string)$label) : strtolower(trim((string)$label));
+                        if ($identity !== '' && !isset($seen[$identity])) {
+                            $seen[$identity] = true;
+                            $items[] = $item;
+                        }
+                    }
+                }
+                return $items ? json_encode(
+                    ['topic' => implode(' · ', $topics), $field => $items],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                ) : null;
+            }
+            if ($type === 'explanation') {
+                $sections = [];
+                $background = [];
+                $takeaways = [];
+                $seen = [];
+                foreach ($structured as $output) {
+                    foreach (($output['sections'] ?? []) as $section) {
+                        $identity = function_exists('studyIdentity')
+                            ? studyIdentity((string)($section['heading'] ?? '') . ' ' . (string)($section['content'] ?? ''))
+                            : strtolower(trim((string)($section['heading'] ?? '') . ' ' . (string)($section['content'] ?? '')));
+                        if ($identity !== '' && !isset($seen[$identity])) {
+                            $seen[$identity] = true;
+                            $sections[] = $section;
+                        }
+                    }
+                    foreach (($output['related_background'] ?? []) as $point) {
+                        $identity = function_exists('studyIdentity') ? studyIdentity((string)($point['point'] ?? '')) : strtolower(trim((string)($point['point'] ?? '')));
+                        if ($identity !== '' && !isset($seen[$identity])) {
+                            $seen[$identity] = true;
+                            $background[] = $point;
+                        }
+                    }
+                    foreach (($output['takeaways'] ?? []) as $takeaway) {
+                        $identity = function_exists('studyIdentity') ? studyIdentity((string)$takeaway) : strtolower(trim((string)$takeaway));
+                        if ($identity !== '' && !isset($seen[$identity])) {
+                            $seen[$identity] = true;
+                            $takeaways[] = $takeaway;
+                        }
+                    }
+                }
+                $documentSectionCount = count(array_filter($sections, static function ($section) {
+                    return ($section['source'] ?? 'document') === 'document';
+                }));
+                $extendedSectionCount = count($sections) - $documentSectionCount;
+                $backgroundLimit = max(0, (int)floor($documentSectionCount * 3 / 7) - $extendedSectionCount);
+                $backgroundLimit = min(4, $backgroundLimit);
+                if ($backgroundLimit < 2 || count($background) < 2) {
+                    $background = [];
+                } else {
+                    $background = array_slice($background, 0, $backgroundLimit);
+                }
+                return $sections ? json_encode([
+                    'topic' => implode(' · ', $topics),
+                    'overview' => trim((string)($structured[0]['overview'] ?? '')),
+                    'sections' => $sections,
+                    'related_background' => $background,
+                    'takeaways' => array_slice($takeaways, 0, 5),
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) : null;
+            }
+        }
+    }
+
     $seen = [];
     $sections = [];
     foreach ($lessons as $lesson) {

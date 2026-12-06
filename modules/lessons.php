@@ -4,6 +4,7 @@ if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
 require '../includes/content_helpers.php';
 require '../includes/embedding_helpers.php';
+require_once '../includes/content_reuse_helpers.php';
 require_once '../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
@@ -61,8 +62,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           $update->execute([$title,$text,$hashes['content_hash'],$hashes['normalized_content_hash'],$version,$lessonId]);
           if($contentChanged){
             saveLessonKnowledgeChunks($pdo,$uid,$lessonId,$version,$hashes['normalized_content']);
-            $embedding=createLocalLessonEmbedding($hashes['normalized_content']);
+            $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
             if($embedding)saveLessonEmbedding($pdo,$lessonId,$hashes['content_hash'],$embedding);
+            contentReuseEnsureTopicGroup($pdo,$lessonId);
           }
           $_SESSION['upload_success']='Lesson updated to version '.$version.'. Earlier generated outputs are retained but will not be reused for this version.';
         }else{
@@ -90,8 +92,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $insert->execute([$sid,$pending['title'],$pending['text'],$hashes['content_hash'],$hashes['normalized_content_hash']]);
         $newLessonId=(int)$pdo->lastInsertId();
         saveLessonKnowledgeChunks($pdo,$uid,$newLessonId,1,$hashes['normalized_content']);
-        $embedding=createLocalLessonEmbedding($hashes['normalized_content']);
+        $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
         if($embedding)saveLessonEmbedding($pdo,$newLessonId,$hashes['content_hash'],$embedding);
+        contentReuseEnsureTopicGroup($pdo,$newLessonId);
         $success='Lesson saved separately as requested. No AI was called.';
         unset($_SESSION['pending_lesson']);
       }
@@ -109,7 +112,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $reusedLesson=$duplicate->fetch()?:null;
       if($reusedLesson){$success='This content is already stored. Reusing the existing lesson.';}
       else{
-        $embedding=createLocalLessonEmbedding($hashes['normalized_content']);
+        $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
         $similarLesson=$embedding?findSimilarLesson($pdo,$uid,$embedding,$hashes['normalized_content_hash']):null;
         if($similarLesson){
           $token=bin2hex(random_bytes(24));
@@ -124,6 +127,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $newLessonId=(int)$pdo->lastInsertId();
             saveLessonKnowledgeChunks($pdo,$uid,$newLessonId,1,$hashes['normalized_content']);
             if($embedding)saveLessonEmbedding($pdo,$newLessonId,$hashes['content_hash'],$embedding);
+            contentReuseEnsureTopicGroup($pdo,$newLessonId);
             $success='Lesson saved. Choose a study output when you are ready; saving content does not call AI.';
           }
         }

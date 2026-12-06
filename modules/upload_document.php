@@ -7,6 +7,8 @@ if (!isset($_SESSION['user_id'])) {
 require '../config/db.php';
 require '../includes/content_helpers.php';
 require '../includes/document_extractor.php';
+require '../includes/embedding_helpers.php';
+require_once '../includes/content_reuse_helpers.php';
 
 $uid = (int)$_SESSION['user_id'];
 $subjectId = (int)($_POST['subject_id'] ?? 0);
@@ -213,6 +215,13 @@ try {
             $linkLessonChunk = $pdo->prepare('INSERT INTO lesson_chunks (lesson_id,source_version,chunk_index,knowledge_chunk_id) VALUES (?,?,?,?)');
             $linkLessonChunk->execute([$lessonId,1,$lessonChunkIndex++,$knowledgeChunkId]);
         }
+    }
+    if ($newLessonCreated) {
+        $embedding = getOrCreateLessonEmbedding($pdo, $lessonHashes['normalized_content'], $lessonHashes['content_hash']);
+        if ($embedding) {
+            saveLessonEmbedding($pdo, $lessonId, $lessonHashes['content_hash'], $embedding);
+        }
+        contentReuseEnsureTopicGroup($pdo, $lessonId);
     }
     $pdo->commit();
 

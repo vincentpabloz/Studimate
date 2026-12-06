@@ -145,12 +145,13 @@ function fcNav(dir){
 
 // ---- STUDY MODAL ----
 let studyQuestions=[],studyAnswers=[],studyCardCount=0,studyQuestionIndex=0,studyCardIndex=0;
-let studyLessonId=0,studyCsrfToken='',studyStatus=null,studyMode='',studyReturnFocus=null;
+let studyLessonId=0,studyCsrfToken='',studyStatus=null,studyMode='',studyReturnFocus=null,studyToolIds={};
 let studyCountdownTimer=null,studyCountdownSeconds=0,studyModalBodyOverflow='',studyRequestId=0;
+let studyReportedItems=new Set();
 
-function initStudyModal(questions,status,cardCount,lessonId,csrfToken){
+function initStudyModal(questions,status,cardCount,lessonId,csrfToken,toolIds){
   studyQuestions=questions;studyStatus=status;studyCardCount=cardCount;
-  studyLessonId=lessonId;studyCsrfToken=csrfToken;
+  studyLessonId=lessonId;studyCsrfToken=csrfToken;studyToolIds=toolIds||{};
   const modal=document.getElementById('studyModal');
   if(!modal)return;
   document.getElementById('studyClose').addEventListener('click',closeStudyModal);
@@ -158,6 +159,12 @@ function initStudyModal(questions,status,cardCount,lessonId,csrfToken){
   document.getElementById('studyNext').addEventListener('click',studyNext);
   document.getElementById('studyRetake').addEventListener('click',startStudyQuiz);
   modal.addEventListener('click',event=>{if(event.target===modal)closeStudyModal()});
+  modal.addEventListener('click',event=>{
+    const target=event.target instanceof Element?event.target.closest('[data-study-report]'):null;
+    if(!target)return;
+    event.stopPropagation();
+    reportStudyItem(target);
+  });
   modal.addEventListener('keydown',handleStudyKeys);
 }
 
@@ -273,6 +280,15 @@ function renderStudyQuestion(){
   document.getElementById('studyProgressPill').textContent=`Question ${studyQuestionIndex+1} of ${total}`;
   document.getElementById('studyProgressBar').style.width=`${percent}%`;
   document.getElementById('studyQuestion').textContent=question.question;
+  const sourceBadge=document.getElementById('studyQuestionSource');
+  sourceBadge.hidden=question.source!=='extended';
+  const reportButton=document.querySelector('[data-study-report="quiz"]');
+  const reportStatus=document.getElementById('studyQuizReportStatus');
+  const reportKey=`quiz:${studyQuestionIndex+1}`;
+  reportButton.dataset.itemIndex=String(studyQuestionIndex+1);
+  reportButton.disabled=studyReportedItems.has(reportKey);
+  reportButton.textContent=studyReportedItems.has(reportKey)?'Reported':'Report wrong';
+  reportStatus.textContent='';
   const options=document.getElementById('studyOptions');
   options.replaceChildren();
   const keys=['A','B','C','D'];
@@ -372,9 +388,45 @@ function showStudyCard(index){
     setStudyCardSide(card,false,false);
   });
   studyCardIndex=index;
+  const sourceBadge=document.getElementById('studyFlashcardSource');
+  sourceBadge.hidden=cards[index].dataset.source!=='extended';
+  const reportButton=document.querySelector('[data-study-report="flashcard"]');
+  const reportStatus=document.getElementById('studyFlashcardReportStatus');
+  const reportKey=`flashcard:${index+1}`;
+  reportButton.dataset.itemIndex=String(index+1);
+  reportButton.disabled=studyReportedItems.has(reportKey);
+  reportButton.textContent=studyReportedItems.has(reportKey)?'Reported':'Report wrong';
+  reportStatus.textContent='';
   document.getElementById('studyProgressPill').textContent=`Card ${index+1} of ${studyCardCount}`;
   document.getElementById('studyProgressBar').style.width=`${((index+1)/studyCardCount)*100}%`;
   updateStudyNavigation();
+}
+
+async function reportStudyItem(button){
+  const type=button.dataset.studyReport;
+  const itemIndex=Number(button.dataset.itemIndex);
+  if(!['quiz','flashcard'].includes(type)||!Number.isInteger(itemIndex)||itemIndex<1)return;
+  const key=`${type}:${itemIndex}`;
+  if(studyReportedItems.has(key))return;
+  const status=document.getElementById(type==='quiz'?'studyQuizReportStatus':'studyFlashcardReportStatus');
+  button.disabled=true;
+  if(status)status.textContent='Sending report...';
+  try{
+    const response=await fetch('report_study_item.php',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      credentials:'same-origin',
+      body:JSON.stringify({lesson_id:studyLessonId,study_tool_id:studyToolIds[type],tool_type:type,item_index:itemIndex,csrf_token:studyCsrfToken})
+    });
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Could not report this item.');
+    studyReportedItems.add(key);
+    button.textContent='Reported';
+    if(status)status.textContent='Thanks for reporting this item.';
+  }catch(error){
+    button.disabled=false;
+    if(status)status.textContent=error.message||'Could not report this item. Try again.';
+  }
 }
 
 function flipStudyCard(card=document.getElementById(`studyFc${studyCardIndex}`)){
@@ -431,7 +483,7 @@ async function submitStudyQuiz(){
     const response=await fetch('save_quiz.php',{
       method:'POST',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({lesson_id:studyLessonId,answers:studyAnswers,csrf_token:studyCsrfToken})
+      body:JSON.stringify({lesson_id:studyLessonId,study_tool_id:studyToolIds.quiz,answers:studyAnswers,csrf_token:studyCsrfToken})
     });
     const data=await response.json();
     if(requestId!==studyRequestId||studyMode!=='quiz'||!document.getElementById('studyModal').classList.contains('open'))return;
@@ -739,6 +791,426 @@ function initProfileSetupDialog(){
   if(dialog.dataset.openOnLoad==='true')dialog.showModal();
 }
 
+function initProfileTutorialDialog(){
+  const dialog=document.getElementById('profileTutorialDialog');
+  const trigger=document.querySelector('[data-profile-tutorial-open]');
+  if(!dialog||!trigger)return;
+  const closeButton=dialog.querySelector('[data-profile-tutorial-close]');
+  trigger.addEventListener('click',()=>dialog.showModal());
+  if(closeButton)closeButton.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('click',event=>{
+    if(event.target===dialog)dialog.close();
+  });
+}
+
+async function feedbackApiPost(endpoint,payload){
+  const response=await fetch(endpoint,{
+    method:'POST',
+    credentials:'same-origin',
+    headers:{'Content-Type':'application/json','Accept':'application/json'},
+    body:JSON.stringify(payload)
+  });
+  let result;
+  try{
+    result=await response.json();
+  }catch(error){
+    throw new Error('The server response could not be read. Please try again.');
+  }
+  if(!response.ok||!result.success){
+    const error=new Error(result.message||'The request could not be completed.');
+    error.payload=result;
+    throw error;
+  }
+  return result;
+}
+
+function initFeedbackPage(){
+  {
+    const form=document.querySelector('[data-feedback-form]');
+    if(form){
+      const endpoint=form.dataset.api||'feedback_api.php';
+      const csrfToken=form.dataset.csrf||'';
+      const dialog=document.getElementById('feedbackFormDialog');
+      const trigger=document.querySelector('[data-feedback-open]');
+      trigger.addEventListener('click',()=>{
+        dialog.showModal();
+        form.elements.namedItem('subject').focus();
+      });
+      dialog.querySelectorAll('[data-feedback-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
+      dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+      const setFieldError=(name,message)=>{
+        const input=form.elements.namedItem(name);
+        const error=form.querySelector('[data-feedback-error="'+name+'"]');
+        if(input instanceof RadioNodeList&&input.length)input[0].setAttribute('aria-invalid',message?'true':'false');
+        else if(input instanceof HTMLElement)input.setAttribute('aria-invalid',message?'true':'false');
+        if(error){
+          error.textContent=message||'';
+          error.hidden=!message;
+        }
+      };
+      const clearFormErrors=()=>{
+        form.querySelectorAll('[data-feedback-error]').forEach(error=>{error.textContent='';error.hidden=true});
+        form.querySelectorAll('[aria-invalid="true"]').forEach(input=>input.setAttribute('aria-invalid','false'));
+        const generalError=form.querySelector('[data-feedback-form-error]');
+        if(generalError){generalError.textContent='';generalError.hidden=true}
+      };
+      const categoryInput=form.elements.namedItem('category');
+      const categoryHelp=form.querySelector('[data-feedback-category-help]');
+      const updateCategoryHelp=()=>{categoryHelp.hidden=categoryInput.value!=='content_issue'};
+      categoryInput.addEventListener('change',updateCategoryHelp);
+      updateCategoryHelp();
+      const updateRating=()=>{
+        const selected=form.querySelector('input[name="rating"]:checked');
+        const selectedValue=selected?Number(selected.value):0;
+        form.querySelectorAll('.feedback-rating-picker input').forEach(input=>{
+          input.parentElement.classList.toggle('is-selected',selectedValue>0&&Number(input.value)<=selectedValue);
+        });
+      };
+      form.querySelectorAll('.feedback-rating-picker input').forEach(input=>input.addEventListener('change',updateRating));
+      form.querySelectorAll('input,select,textarea').forEach(input=>{
+        input.addEventListener('input',()=>setFieldError(input.name,''));
+        input.addEventListener('change',()=>setFieldError(input.name,''));
+      });
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        clearFormErrors();
+        const values=Object.fromEntries(new FormData(form).entries());
+        values.action='submit';
+        values.csrf_token=csrfToken;
+        values.subject=String(values.subject||'').trim();
+        values.message=String(values.message||'').trim();
+        values.rating=values.rating||null;
+        const errors={};
+        if(!values.subject)errors.subject='Enter a subject.';
+        else if(values.subject.length>150)errors.subject='Subject must be 150 characters or fewer.';
+        if(!values.category)errors.category='Choose a category.';
+        if(!values.message)errors.message='Enter your feedback message.';
+        else if(values.message.length>5000)errors.message='Message must be 5,000 characters or fewer.';
+        if(Object.keys(errors).length){
+          Object.keys(errors).forEach(name=>setFieldError(name,errors[name]));
+          form.querySelector('[aria-invalid="true"]')?.focus();
+          return;
+        }
+        const submitButton=form.querySelector('[data-feedback-submit]');
+        submitButton.disabled=true;
+        try{
+          const result=await feedbackApiPost(endpoint,values);
+          dialog.close();
+          form.reset();
+          updateCategoryHelp();
+          updateRating();
+          showToast(result.message,'success');
+        }catch(error){
+          if(error.payload&&error.payload.errors){
+            Object.keys(error.payload.errors).forEach(name=>setFieldError(name,error.payload.errors[name]));
+            form.querySelector('[aria-invalid="true"]')?.focus();
+          }else{
+            const resultMessage=form.querySelector('[data-feedback-form-error]');
+            resultMessage.textContent=error.message||'Feedback could not be sent.';
+            resultMessage.hidden=false;
+          }
+        }finally{
+          submitButton.disabled=false;
+        }
+      });
+      return;
+    }
+  }
+  const root=document.querySelector('[data-feedback-page]');
+  if(!root)return;
+  const endpoint=root.dataset.api||'feedback_api.php';
+  const csrfToken=root.dataset.csrf||'';
+  const list=root.querySelector('[data-feedback-list]');
+  const loadError=root.querySelector('[data-feedback-load-error]');
+  const loadErrorMessage=root.querySelector('[data-feedback-load-error-message]');
+  const formDialog=document.getElementById('feedbackFormDialog');
+  const detailsDialog=document.getElementById('feedbackDetailsDialog');
+  const form=root.querySelector('[data-feedback-form]');
+  const categoryLabels={bug:'Bug',suggestion:'Suggestion',complaint:'Complaint',content_issue:'Content issue',other:'Other'};
+  const statusLabels={new:'New',read:'Read',resolved:'Resolved'};
+  let feedbackItems=[];
+  let activeFilter='all';
+
+  const formatDate=value=>{
+    const date=new Date(String(value||'').replace(' ','T'));
+    return Number.isNaN(date.getTime())?String(value||''):new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}).format(date);
+  };
+  const setText=(selector,value)=>{
+    const element=detailsDialog.querySelector(selector);
+    if(element)element.textContent=value;
+  };
+  const setFieldError=(name,message)=>{
+    const input=form.elements.namedItem(name);
+    const error=form.querySelector('[data-feedback-error="'+name+'"]');
+    if(input instanceof RadioNodeList&&input.length)input[0].setAttribute('aria-invalid',message?'true':'false');
+    else if(input instanceof HTMLElement)input.setAttribute('aria-invalid',message?'true':'false');
+    if(error){
+      error.textContent=message||'';
+      error.hidden=!message;
+    }
+  };
+  const clearFormErrors=()=>{
+    form.querySelectorAll('[data-feedback-error]').forEach(error=>{error.textContent='';error.hidden=true});
+    form.querySelectorAll('[aria-invalid="true"]').forEach(input=>input.setAttribute('aria-invalid','false'));
+    const generalError=form.querySelector('[data-feedback-form-error]');
+    if(generalError){generalError.textContent='';generalError.hidden=true}
+  };
+  const openDetails=item=>{
+    setText('[data-feedback-detail-subject]',item.subject||'');
+    setText('[data-feedback-detail-date]',formatDate(item.created_at));
+    setText('#feedbackDetailsMessage',item.message||'');
+    const category=detailsDialog.querySelector('[data-feedback-detail-category]');
+    if(category){
+      const key=categoryLabels[item.category]?item.category:'other';
+      category.className='feedback-category-badge feedback-category-'+key;
+      category.textContent=categoryLabels[key];
+    }
+    const status=detailsDialog.querySelector('[data-feedback-detail-status]');
+    if(status){
+      const key=statusLabels[item.status]?item.status:'new';
+      status.className='feedback-status feedback-status-'+key;
+      status.textContent=statusLabels[key];
+    }
+    const rating=detailsDialog.querySelector('[data-feedback-detail-rating]');
+    if(rating){
+      rating.className='feedback-rating';
+      rating.textContent=item.rating?String(item.rating)+' / 5':'No rating';
+      rating.hidden=!item.rating;
+    }
+    const related=detailsDialog.querySelector('[data-feedback-detail-related]');
+    if(related){
+      related.textContent=item.related_subject?'Related subject: '+item.related_subject:'';
+      related.hidden=!item.related_subject;
+    }
+    detailsDialog.showModal();
+  };
+  const renderFeedback=()=>{
+    const visible=feedbackItems.filter(item=>activeFilter==='all'||item.status===activeFilter);
+    const count=root.querySelector('[data-feedback-count]');
+    const activeLabel=root.querySelector('[data-feedback-active-filter]');
+    if(count)count.textContent=String(visible.length);
+    if(activeLabel)activeLabel.textContent=activeFilter==='all'?'All feedback':(statusLabels[activeFilter]||'All feedback');
+    root.querySelectorAll('[data-feedback-filter]').forEach(button=>{
+      button.setAttribute('aria-pressed',button.dataset.feedbackFilter===activeFilter?'true':'false');
+    });
+    list.replaceChildren();
+    if(!visible.length){
+      const empty=document.createElement('p');
+      empty.className='feedback-empty';
+      empty.textContent=feedbackItems.length?'No feedback in this status yet.':'You have not sent any feedback yet.';
+      list.appendChild(empty);
+      return;
+    }
+    visible.forEach(item=>{
+      const category=categoryLabels[item.category]?item.category:'other';
+      const status=statusLabels[item.status]?item.status:'new';
+      const card=document.createElement('article');
+      card.className='feedback-item feedback-category-'+category;
+      const copy=document.createElement('div');
+      copy.className='feedback-item-copy';
+      const title=document.createElement('h4');
+      title.textContent=item.subject||'Feedback';
+      const meta=document.createElement('div');
+      meta.className='feedback-item-meta';
+      const categoryBadge=document.createElement('span');
+      categoryBadge.className='feedback-category-badge feedback-category-'+category;
+      categoryBadge.textContent=categoryLabels[category];
+      const date=document.createElement('time');
+      date.dateTime=String(item.created_at||'');
+      date.textContent=formatDate(item.created_at);
+      meta.append(categoryBadge,date);
+      copy.append(title,meta);
+      const trailing=document.createElement('div');
+      trailing.className='feedback-item-trailing';
+      if(item.rating){
+        const rating=document.createElement('span');
+        rating.className='feedback-rating';
+        rating.setAttribute('aria-label',String(item.rating)+' out of 5 stars');
+        const star=document.createElement('i');
+        star.className='fas fa-star';
+        star.setAttribute('aria-hidden','true');
+        rating.append(star,document.createTextNode(' '+item.rating+'/5'));
+        trailing.appendChild(rating);
+      }
+      const statusBadge=document.createElement('span');
+      statusBadge.className='feedback-status feedback-status-'+status;
+      statusBadge.textContent=statusLabels[status];
+      const detailsButton=document.createElement('button');
+      detailsButton.type='button';
+      detailsButton.className='feedback-stat-arrow feedback-item-arrow';
+      detailsButton.setAttribute('aria-label','View feedback details: '+(item.subject||'Feedback'));
+      detailsButton.innerHTML='<i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>';
+      detailsButton.addEventListener('click',()=>openDetails(item));
+      trailing.append(statusBadge,detailsButton);
+      card.append(copy,trailing);
+      list.appendChild(card);
+    });
+  };
+  const loadFeedback=async()=>{
+    list.setAttribute('aria-busy','true');
+    if(loadError)loadError.hidden=true;
+    let response;
+    try{
+      response=await fetch(endpoint+'?scope=own',{credentials:'same-origin',headers:{'Accept':'application/json'}});
+    }catch(error){
+      if(loadErrorMessage)loadErrorMessage.textContent='Could not connect to the server. Check your connection and try again.';
+      if(loadError)loadError.hidden=false;
+      list.setAttribute('aria-busy','false');
+      throw error;
+    }
+    let result;
+    try{
+      result=await response.json();
+    }catch(error){
+      if(loadErrorMessage)loadErrorMessage.textContent='The feedback response could not be read. Please try again.';
+      if(loadError)loadError.hidden=false;
+      list.setAttribute('aria-busy','false');
+      throw error;
+    }
+    if(!response.ok||!result.success){
+      if(loadErrorMessage)loadErrorMessage.textContent=result.message||'Feedback could not be loaded.';
+      if(loadError)loadError.hidden=false;
+      list.setAttribute('aria-busy','false');
+      throw new Error(result.message||'Feedback could not be loaded.');
+    }
+    feedbackItems=Array.isArray(result.items)?result.items:[];
+    const stats=result.stats||{};
+    root.querySelectorAll('[data-feedback-stat]').forEach(stat=>{
+      stat.textContent=String(Number(stats[stat.dataset.feedbackStat]||0));
+    });
+    renderFeedback();
+    list.setAttribute('aria-busy','false');
+  };
+
+  root.querySelectorAll('[data-feedback-filter]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      activeFilter=button.dataset.feedbackFilter||'all';
+      renderFeedback();
+    });
+  });
+  root.querySelector('[data-feedback-retry]')?.addEventListener('click',()=>loadFeedback().catch(()=>{}));
+  root.querySelector('[data-feedback-open]')?.addEventListener('click',()=>{
+    formDialog.showModal();
+    form.elements.namedItem('subject').focus();
+  });
+  formDialog.querySelectorAll('[data-feedback-close]').forEach(button=>button.addEventListener('click',()=>formDialog.close()));
+  detailsDialog.querySelectorAll('[data-feedback-details-close]').forEach(button=>button.addEventListener('click',()=>detailsDialog.close()));
+  [formDialog,detailsDialog].forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()}));
+  const categoryInput=form.elements.namedItem('category');
+  const categoryHelp=form.querySelector('[data-feedback-category-help]');
+  const updateCategoryHelp=()=>{categoryHelp.hidden=categoryInput.value!=='content_issue'};
+  categoryInput.addEventListener('change',updateCategoryHelp);
+  updateCategoryHelp();
+  const updateRating=()=>{
+    const selected=form.querySelector('input[name="rating"]:checked');
+    const selectedValue=selected?Number(selected.value):0;
+    form.querySelectorAll('.feedback-rating-picker input').forEach(input=>{
+      input.parentElement.classList.toggle('is-selected',selectedValue>0&&Number(input.value)<=selectedValue);
+    });
+  };
+  form.querySelectorAll('.feedback-rating-picker input').forEach(input=>input.addEventListener('change',updateRating));
+  form.querySelectorAll('input,select,textarea').forEach(input=>{
+    input.addEventListener('input',()=>setFieldError(input.name,''));
+    input.addEventListener('change',()=>setFieldError(input.name,''));
+  });
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    clearFormErrors();
+    const values=Object.fromEntries(new FormData(form).entries());
+    values.action='submit';
+    values.csrf_token=csrfToken;
+    values.subject=String(values.subject||'').trim();
+    values.message=String(values.message||'').trim();
+    values.rating=values.rating||null;
+    const errors={};
+    if(!values.subject)errors.subject='Enter a subject.';
+    else if(values.subject.length>150)errors.subject='Subject must be 150 characters or fewer.';
+    if(!values.category)errors.category='Choose a category.';
+    if(!values.message)errors.message='Enter your feedback message.';
+    else if(values.message.length>5000)errors.message='Message must be 5,000 characters or fewer.';
+    if(Object.keys(errors).length){
+      Object.keys(errors).forEach(name=>setFieldError(name,errors[name]));
+      form.querySelector('[aria-invalid="true"]')?.focus();
+      return;
+    }
+    const submitButton=form.querySelector('[data-feedback-submit]');
+    submitButton.disabled=true;
+    try{
+      const result=await feedbackApiPost(endpoint,values);
+      formDialog.close();
+      form.reset();
+      updateCategoryHelp();
+      updateRating();
+      showToast(result.message,'success');
+      try{
+        await loadFeedback();
+      }catch(error){
+        showToast('Feedback was sent, but the list could not be refreshed. Use Try again to reload it.','warning');
+      }
+    }catch(error){
+      const resultMessage=form.querySelector('[data-feedback-form-error]');
+      if(error.payload&&error.payload.errors){
+        Object.keys(error.payload.errors).forEach(name=>setFieldError(name,error.payload.errors[name]));
+        form.querySelector('[aria-invalid="true"]')?.focus();
+      }else if(resultMessage){
+        resultMessage.textContent=error.message||'Feedback could not be sent.';
+        resultMessage.hidden=false;
+      }
+    }finally{
+      submitButton.disabled=false;
+    }
+  });
+  loadFeedback().catch(()=>{});
+}
+
+function initAdminFeedbackActions(){
+  const forms=document.querySelectorAll('[data-feedback-admin-action]');
+  if(!forms.length)return;
+  const dialog=document.getElementById('feedbackDeleteDialog');
+  const cancelButton=dialog?.querySelector('[data-feedback-delete-cancel]');
+  const confirmButton=dialog?.querySelector('[data-feedback-delete-confirm]');
+  const message=dialog?.querySelector('#feedbackDeleteMessage');
+  let pendingDelete=null;
+  let returnFocus=null;
+  const submitAction=async form=>{
+    const payload=Object.fromEntries(new FormData(form).entries());
+    try{
+      const result=await feedbackApiPost('feedback_api.php',payload);
+      showToast(result.message,'success');
+      window.location.reload();
+    }catch(error){
+      showToast(error.message||'The feedback action could not be completed.','error');
+    }
+  };
+  forms.forEach(form=>form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!form.hasAttribute('data-feedback-delete')){
+      submitAction(form);
+      return;
+    }
+    if(!dialog)return;
+    pendingDelete=form;
+    returnFocus=event.submitter||form.querySelector('button');
+    const subject=form.closest('tr')?.querySelector('.feedback-admin-message-cell>strong')?.textContent||'this feedback';
+    if(message)message.textContent='Delete "'+subject+'"? This cannot be undone.';
+    dialog.showModal();
+    confirmButton?.focus();
+  }));
+  cancelButton?.addEventListener('click',()=>dialog.close('cancel'));
+  dialog?.addEventListener('click',event=>{if(event.target===dialog)dialog.close('cancel')});
+  dialog?.addEventListener('close',()=>{
+    if(dialog.returnValue!=='confirm'&&returnFocus&&returnFocus.isConnected)returnFocus.focus();
+    returnFocus=null;
+  });
+  confirmButton?.addEventListener('click',()=>{
+    if(!pendingDelete)return;
+    const form=pendingDelete;
+    pendingDelete=null;
+    dialog.close('confirm');
+    submitAction(form);
+  });
+}
+
 function initNotificationPopover(){
   const menu=document.querySelector('[data-notification-menu]');
   if(!menu)return;
@@ -817,6 +1289,9 @@ function initMain(){
   initSubjectDeleteConfirmation();
   initScheduleDayDetails();
   initProfileSetupDialog();
+  initProfileTutorialDialog();
+  initFeedbackPage();
+  initAdminFeedbackActions();
   initNotificationPopover();
   const lf=document.getElementById('loginForm');
   if(lf)lf.addEventListener('submit',e=>{if(!validateLogin(lf))e.preventDefault()});

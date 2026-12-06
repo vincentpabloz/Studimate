@@ -1,5 +1,5 @@
 <?php
-require __DIR__ . '/../includes/content_helpers.php';
+require __DIR__ . '/../includes/content_reuse_helpers.php';
 
 function expectSame(mixed $expected, mixed $actual, string $message): void
 {
@@ -36,6 +36,40 @@ expectSame(false, $sharedKey === sharedStudyOutputCacheKey([['title' => 'Lesson'
 expectSame($sharedKey, sharedStudyOutputCacheKey([['title' => 'Different title', 'content_hash' => 'source-v1']], 'quiz:n15'), 'Shared cache identity should ignore different lesson titles when source content matches.');
 expectSame(false, $sharedKey === sharedStudyOutputCacheKey([['title' => 'Lesson', 'content_hash' => 'source-v1']], 'flashcard:n15'), 'Shared cache identity must differ when output settings differ.');
 expectSame(false, $sharedKey === sharedStudyOutputCacheKey([['title' => 'Lesson', 'content_hash' => 'source-v1']], 'quiz:n10'), 'Shared cache identity must differ when the requested item count differs.');
+
+$oldSameThreshold = getenv('CONTENT_REUSE_SAME_THRESHOLD');
+$oldSimilarThreshold = getenv('CONTENT_REUSE_SIMILAR_THRESHOLD');
+putenv('CONTENT_REUSE_SAME_THRESHOLD');
+putenv('CONTENT_REUSE_SIMILAR_THRESHOLD');
+expectSame(['same' => 0.90, 'similar' => 0.75], contentReuseThresholds(), 'Reuse thresholds should default to the documented same and similar cutoffs.');
+putenv('CONTENT_REUSE_SAME_THRESHOLD=0.95');
+putenv('CONTENT_REUSE_SIMILAR_THRESHOLD=0.80');
+expectSame(['same' => 0.95, 'similar' => 0.80], contentReuseThresholds(), 'Reuse thresholds should be configurable through the process environment.');
+putenv('CONTENT_REUSE_SAME_THRESHOLD=0.70');
+$invalidThresholdRejected = false;
+try {
+    contentReuseThresholds();
+} catch (InvalidArgumentException $error) {
+    $invalidThresholdRejected = true;
+}
+expectSame(true, $invalidThresholdRejected, 'Invalid similarity thresholds should fail explicitly.');
+if ($oldSameThreshold === false) {
+    putenv('CONTENT_REUSE_SAME_THRESHOLD');
+} else {
+    putenv('CONTENT_REUSE_SAME_THRESHOLD=' . $oldSameThreshold);
+}
+if ($oldSimilarThreshold === false) {
+    putenv('CONTENT_REUSE_SIMILAR_THRESHOLD');
+} else {
+    putenv('CONTENT_REUSE_SIMILAR_THRESHOLD=' . $oldSimilarThreshold);
+}
+
+$vector = array_fill(0, 32, 0.0);
+$vector[0] = 1.0;
+expectSame(1.0, embeddingCosineSimilarity($vector, $vector), 'Cosine similarity should identify identical vectors.');
+$orthogonal = array_fill(0, 32, 0.0);
+$orthogonal[1] = 1.0;
+expectSame(0.0, embeddingCosineSimilarity($vector, $orthogonal), 'Cosine similarity should handle orthogonal vectors.');
 
 $combined = mergeStoredStudyContent([
     ['title' => 'Chapter 1', 'tool_content' => "Q: Shared\nA: one\nB: two\nC: three\nD: four\nANSWER: A"],

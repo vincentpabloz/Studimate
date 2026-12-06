@@ -4,6 +4,7 @@ if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require '../config/db.php';
 require '../includes/content_helpers.php';
 require '../includes/micro_helpers.php';
+require_once '../includes/content_reuse_helpers.php';
 require_once '../includes/admin_helpers.php';
 require_once '../includes/page_layout.php';
 require_once '../config/env.php';
@@ -35,13 +36,27 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $error='Choose a lesson that belongs to your account.';
   }else{
     $force=!empty($_POST['force_regenerate']);
-    if(!$force&&microLoad($pdo,$lesson)!==null){
+    $cachedUnits=!$force?microLoad($pdo,$lesson):null;
+    if(!$force&&$cachedUnits!==null){
+      $match=contentReuseFindBestMatch($pdo,$lesson);
+      $reuse=$match?[
+        'original_lesson_id'=>(int)$match['id'],
+        'original_user_id'=>(int)$match['user_id'],
+        'match_type'=>(string)$match['match_type'],
+        'similarity'=>(float)$match['similarity'],
+      ]:null;
+      contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','reused',$reuse);
       logActivity($pdo,$uid,'microlearning','cache');
       header('Location: micro.php?lesson_id='.$lesson_id.'&open=1');
       exit;
     }elseif(!$AI_KEY){
       $error='AI is not configured. Add GEMINI_API_KEY to the .env file.';
     }else{
+      $topic=contentReuseEnsureTopicGroup($pdo,$lesson_id);
+      if(($topic['match_type']??'')==='similar'){
+        $novel=contentReuseNovelLessonSource($pdo,$lesson,(int)$topic['topic_group_id']);
+        if(trim($novel)!=='')$lesson['_novel_source']=$novel;
+      }
       $genError=null;
       $generated=microGenerate($pdo,$uid,$lesson,$AI_KEY,$genError);
       logActivity($pdo,$uid,'microlearning','ai',$generated===null?'error':'ok',$genError);
@@ -49,6 +64,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $error=$genError??'AI could not generate the units. Try again.';
       }else{
         microSave($pdo,$lesson,$generated);
+        contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','generated');
         if($force)microResetProgress($pdo,$uid,$lesson);
         header('Location: micro.php?lesson_id='.$lesson_id.'&generated=1');
         exit;

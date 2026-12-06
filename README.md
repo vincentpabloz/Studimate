@@ -29,7 +29,11 @@ See [docs/README.md](docs/README.md) for the documentation index.
    retake columns are not already installed, run
    `php database/migrations/migrate_quiz_retake.php` first, then run
    `php database/migrations/migrate_quiz_retake_day_based.php`. Apply any other needed scripts
-   in `database/migrations/`. For existing microlearning tables, run
+   in `database/migrations/`. For existing databases, run
+   `php database/migrations/migrate_feedback.php` to add feedback,
+   `php database/migrations/migrate_user_courses.php` to add board-exam course fields, and
+   `php database/migrations/migrate_admin_analytics.php` to add content-reuse analytics tables.
+   For existing microlearning tables, run
    `php database/migrations/migrate_microlearning.php` to remove duplicate lesson units and
    enforce one saved set per lesson version. For older databases with non-incrementing subject,
    lesson, or lesson-support IDs, run

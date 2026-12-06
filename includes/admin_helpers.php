@@ -81,7 +81,7 @@ function adminHealthChecks(PDO $pdo): array
 
     $group = 'Database';
     $absent = [];
-    foreach (['activity_log', 'evaluations', 'evaluation_scores', 'micro_units', 'micro_progress'] as $table) {
+    foreach (['activity_log', 'evaluations', 'evaluation_scores', 'micro_units', 'micro_progress', 'content_topic_groups', 'content_reuse_log', 'content_reuse_sources', 'content_embedding_cache', 'feedback'] as $table) {
         try {
             $q = $pdo->prepare('SHOW TABLES LIKE ?');
             $q->execute([$table]);

@@ -15,6 +15,7 @@ if (!is_array($input)) {
     exit;
 }
 $lid = (int)($input['lesson_id'] ?? 0);
+$studyToolId = filter_var($input['study_tool_id'] ?? null, FILTER_VALIDATE_INT);
 $answers = $input['answers'] ?? null;
 if ($lid < 1 || !is_array($answers) || !array_is_list($answers)) {
     http_response_code(400);
@@ -32,16 +33,23 @@ require '../includes/study_helpers.php';
 require '../includes/quiz_retake.php';
 
 $pdo->beginTransaction();
-$quizQuery = $pdo->prepare("
+$quizSql = "
     SELECT l.id,st.content
     FROM lessons l
     JOIN subjects s ON s.id=l.subject_id AND s.user_id=?
     JOIN study_tools st ON st.lesson_id=l.id AND st.type='quiz'
       AND st.source_version=l.version AND st.source_hash=l.content_hash
     WHERE l.id=?
-    FOR UPDATE
-");
-$quizQuery->execute([$uid, $lid]);
+";
+$quizParams = [$uid, $lid];
+if ($studyToolId !== false && $studyToolId > 0) {
+    $quizSql .= ' AND st.id=?';
+    $quizParams[] = $studyToolId;
+} else {
+    $quizSql .= ' ORDER BY st.generated_at DESC,st.id DESC LIMIT 1';
+}
+$quizQuery = $pdo->prepare($quizSql . ' FOR UPDATE');
+$quizQuery->execute($quizParams);
 $savedQuiz = $quizQuery->fetch();
 if (!$savedQuiz) {
     $pdo->rollBack();

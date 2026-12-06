@@ -1,8 +1,10 @@
 <?php
 
+require_once __DIR__ . '/../config/env.php';
+
 function createLocalLessonEmbedding(string $text): ?array
 {
-    $endpoint = getenv('STUDIMATE_EMBEDDING_URL') ?: '';
+    $endpoint = getenv('STUDIMATE_EMBEDDING_URL') ?: ($_ENV['STUDIMATE_EMBEDDING_URL'] ?? '');
     $parts = parse_url($endpoint);
     $host = strtolower((string)($parts['host'] ?? ''));
     if (!$parts || !in_array($host, ['localhost', '127.0.0.1', '::1'], true)
@@ -11,7 +13,7 @@ function createLocalLessonEmbedding(string $text): ?array
         return null;
     }
 
-    $model = getenv('STUDIMATE_EMBEDDING_MODEL') ?: 'nomic-embed-text';
+    $model = getenv('STUDIMATE_EMBEDDING_MODEL') ?: ($_ENV['STUDIMATE_EMBEDDING_MODEL'] ?? 'nomic-embed-text');
     $handle = curl_init($endpoint);
     curl_setopt_array($handle, [
         CURLOPT_RETURNTRANSFER => true,
@@ -39,6 +41,55 @@ function createLocalLessonEmbedding(string $text): ?array
         }
     }
     return ['model' => $model, 'vector' => array_map('floatval', $vector)];
+}
+
+function getOrCreateLessonEmbedding(PDO $pdo, string $text, string $sourceHash): ?array
+{
+    $model = getenv('STUDIMATE_EMBEDDING_MODEL') ?: ($_ENV['STUDIMATE_EMBEDDING_MODEL'] ?? 'nomic-embed-text');
+    $lockName = 'studimate_embed_' . substr(hash('sha256', $sourceHash . '|' . $model), 0, 48);
+    $lockQuery = $pdo->prepare('SELECT GET_LOCK(?,15)');
+    $lockQuery->execute([$lockName]);
+    if ((int)$lockQuery->fetchColumn() !== 1) {
+        error_log('Embedding cache lock could not be acquired for source hash ' . $sourceHash . '.');
+        return null;
+    }
+
+    try {
+        $cacheQuery = $pdo->prepare('SELECT embedding_json FROM content_embedding_cache WHERE source_hash=? AND model=?');
+        $cacheQuery->execute([$sourceHash, $model]);
+        $stored = $cacheQuery->fetchColumn();
+        if ($stored === false) {
+            $existingQuery = $pdo->prepare('SELECT embedding_json FROM lesson_embeddings WHERE source_hash=? AND model=? ORDER BY id LIMIT 1');
+            $existingQuery->execute([$sourceHash, $model]);
+            $stored = $existingQuery->fetchColumn();
+        }
+        if ($stored !== false) {
+            $vector = json_decode((string)$stored, true);
+            if (!is_array($vector) || count($vector) < 32 || count($vector) > 8192) {
+                return null;
+            }
+            foreach ($vector as $value) {
+                if (!is_numeric($value) || !is_finite((float)$value)) {
+                    return null;
+                }
+            }
+            $vector = array_map('floatval', $vector);
+            $cacheInsert = $pdo->prepare('INSERT INTO content_embedding_cache (source_hash,model,embedding_json) VALUES (?,?,?) ON DUPLICATE KEY UPDATE embedding_json=VALUES(embedding_json)');
+            $cacheInsert->execute([$sourceHash, $model, json_encode($vector, JSON_THROW_ON_ERROR)]);
+            return ['model' => $model, 'vector' => $vector];
+        }
+
+        $embedding = createLocalLessonEmbedding($text);
+        if ($embedding === null) {
+            return null;
+        }
+        $cacheInsert = $pdo->prepare('INSERT INTO content_embedding_cache (source_hash,model,embedding_json) VALUES (?,?,?) ON DUPLICATE KEY UPDATE embedding_json=VALUES(embedding_json)');
+        $cacheInsert->execute([$sourceHash, $embedding['model'], json_encode($embedding['vector'], JSON_THROW_ON_ERROR)]);
+        return $embedding;
+    } finally {
+        $release = $pdo->prepare('SELECT RELEASE_LOCK(?)');
+        $release->execute([$lockName]);
+    }
 }
 
 function vectorsAreCompatible(array $left, array $right): bool

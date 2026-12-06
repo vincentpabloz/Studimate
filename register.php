@@ -39,7 +39,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Create a free StudiMate account to organize lessons and practice smarter.">
+<meta name="description" content="Create a free StudiMate account to organize board-exam review, practice with quizzes and flashcards, and track your progress.">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
 <title>StudiMate – Sign Up</title>
@@ -60,7 +60,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <img class="brand-logo-dark" src="assets/images/studimate-logo-horizontal-dark.png" alt="">
         </div>
         <div class="auth-card-title">Sign up</div>
-        <div class="auth-card-sub" style="color:var(--text-mid)">Start your AI study journey</div>
+        <div class="auth-card-sub" style="color:var(--text-mid)">Start your board-exam review journey</div>
 
         <?php if($error):?>
         <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($error)?></div>

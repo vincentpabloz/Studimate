@@ -15,17 +15,60 @@ if (parseQuiz('Invalid quiz') !== [] || parseFC('Invalid flashcards') !== []) {
     throw new RuntimeException('Invalid saved content should not produce study items.');
 }
 
-$quizPrompt = buildQuizPrompt('[SOURCE MATERIAL] Title: Photosynthesis' . "\n" . 'Plants convert light energy into chemical energy.' . '[/SOURCE MATERIAL]', 15);
-foreach ([
-    'Create exactly 15 multiple-choice questions',
-    'solely on facts explicitly stated in the source material',
-    'Do not ask about the lesson title, subject label, grade level, intended audience',
-    'Plants convert light energy into chemical energy.',
-    'ANSWER: (letter)',
-] as $requiredPromptText) {
-    if (!str_contains($quizPrompt, $requiredPromptText)) {
-        throw new RuntimeException('Quiz generation prompts should focus on lesson facts and retain the required output format.');
-    }
+$prompts = [
+    buildPrompt('quiz', 'Plants convert light energy.', 4, true),
+    buildPrompt('flashcard', 'Plants convert light energy.', 4, true),
+    buildPrompt('explanation', 'Plants convert light energy.', 4, true),
+];
+if ($prompts[0][0] !== $prompts[1][0] || $prompts[1][0] !== $prompts[2][0]
+    || !str_contains($prompts[0][1], 'up to 4 multiple-choice questions')
+    || !str_contains($prompts[1][1], 'never ending with a question mark')
+    || !str_contains($prompts[2][1], 'related_background array')) {
+    throw new RuntimeException('Study outputs should share one system prompt and use type-specific user prompts.');
+}
+
+$validQuizJson = json_encode([
+    'topic' => 'Photosynthesis',
+    'questions' => [
+        ['question' => 'What does photosynthesis convert?', 'options' => ['A' => 'Light energy', 'B' => 'Sound', 'C' => 'Heat', 'D' => 'Motion'], 'answer' => 'A', 'explanation' => 'Plants use light energy.', 'source' => 'document'],
+        ['question' => ' What   does photosynthesis convert? ', 'options' => ['A' => 'Light energy', 'B' => 'Sound', 'C' => 'Heat', 'D' => 'Motion'], 'answer' => 'A', 'explanation' => 'Plants use light energy.', 'source' => 'document'],
+    ],
+], JSON_UNESCAPED_UNICODE);
+$validationError = null;
+$validatedQuiz = validateStudyOutput('quiz', $validQuizJson, 4, false, $validationError);
+if ($validatedQuiz === null || count(parseQuiz($validatedQuiz)) !== 1 || parseQuiz($validatedQuiz)[0]['source'] !== 'document') {
+    throw new RuntimeException('Valid JSON quizzes should be validated and duplicate questions removed.');
+}
+if (validateStudyOutput('quiz', "```json\n" . $validQuizJson . "\n```", 4, false, $validationError) === null) {
+    throw new RuntimeException('JSON wrapped in a markdown code fence should be stripped and validated.');
+}
+$invalidQuiz = str_replace('"answer":"A"', '"answer":"Z"', $validQuizJson);
+if (validateStudyOutput('quiz', $invalidQuiz, 4, false, $validationError) !== null) {
+    throw new RuntimeException('Quiz answers outside A-D must be rejected.');
+}
+$invalidFlashcards = json_encode([
+    'topic' => 'Photosynthesis',
+    'flashcards' => [['front' => 'What is photosynthesis?', 'back' => 'A process.', 'source' => 'document']],
+]);
+if (validateStudyOutput('flashcard', $invalidFlashcards, 4, false, $validationError) !== null) {
+    throw new RuntimeException('Flashcard fronts ending in a question mark must be rejected.');
+}
+$summarySections = [];
+for ($index = 1; $index <= 5; $index++) {
+    $summarySections[] = ['heading' => 'Section ' . $index, 'content' => 'A supported lesson idea.', 'source' => 'document'];
+}
+$validSummary = json_encode([
+    'topic' => 'Photosynthesis',
+    'overview' => 'Plants use light energy. This process stores energy in chemical form.',
+    'sections' => $summarySections,
+    'related_background' => [
+        ['point' => 'Chlorophyll absorbs light.', 'source' => 'extended'],
+        ['point' => 'Energy conversion occurs in plant cells.', 'source' => 'extended'],
+    ],
+    'takeaways' => ['Light energy is used.', 'Energy is stored.', 'Plants carry out photosynthesis.'],
+]);
+if (validateStudyOutput('explanation', $validSummary, 0, true, $validationError) === null) {
+    throw new RuntimeException('A complete structured summary should pass JSON validation.');
 }
 
 echo "Study helper tests passed.\n";

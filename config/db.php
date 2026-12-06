@@ -45,7 +45,7 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SE
             }
             $_SESSION['user_role'] = $activeRow['role'];
             $_SESSION['password_change_required'] = (int)$activeRow['must_change_password'] === 1;
-            $adminOnlyPages = ['admin.php', 'admin_health.php', 'admin_users.php', 'admin_profile.php', 'admin_activity.php', 'admin_trends.php'];
+            $adminOnlyPages = ['admin.php', 'admin_health.php', 'admin_users.php', 'admin_profile.php', 'admin_activity.php', 'admin_trends.php', 'admin_feedback.php', 'admin_content_reuse.php', 'admin_course_progress.php', 'admin_attempt_progress.php', 'feedback_api.php'];
             $publicPages = ['logout.php', 'index.php', 'register.php', 'forgot_password.php', 'reset_password.php', 'unsubscribe.php'];
             $thisPage = basename((string)($_SERVER['PHP_SELF'] ?? ''));
             if ($_SESSION['password_change_required'] && !in_array($thisPage, ['change_temporary_password.php', 'logout.php'], true)) {

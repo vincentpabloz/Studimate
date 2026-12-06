@@ -7,8 +7,12 @@ $_adminItems = [
     'admin.php'            => ['Overview',           'fa-tachometer-alt'],
     'admin_trends.php'     => ['Usage trends',       'fa-chart-line'],
     'admin_lessons.php'    => ['Lesson inventory',   'fa-book'],
+    'admin_content_reuse.php' => ['Content reuse',   'fa-clone'],
+    'admin_course_progress.php' => ['Course progress','fa-graduation-cap'],
+    'admin_attempt_progress.php' => ['Attempt progress','fa-chart-line'],
     'admin_health.php'     => ['System health',      'fa-heartbeat'],
     'admin_users.php'      => ['User accounts',      'fa-users'],
+    'admin_feedback.php'   => ['Feedback',           'fa-comment-dots'],
     'admin_activity.php'   => ['Activity log',       'fa-history'],
     'admin_profile.php'    => ['Profile',            'fa-user'],
 ];

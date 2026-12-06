@@ -9,7 +9,7 @@ $uid=$_SESSION['user_id'];$base='../';
 $s=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) as total,COALESCE(ROUND(AVG((score/total)*100)),0) as avg FROM quiz_results WHERE user_id=? AND total>0");
 $s->execute([$uid]);$stats=$s->fetch();
  
-$fcCount=$pdo->prepare("SELECT COUNT(*) FROM study_tools WHERE type='flashcard' AND lesson_id IN (SELECT id FROM lessons WHERE subject_id IN (SELECT id FROM subjects WHERE user_id=?))");
+$fcCount=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) FROM study_tools WHERE type='flashcard' AND lesson_id IN (SELECT id FROM lessons WHERE subject_id IN (SELECT id FROM subjects WHERE user_id=?))");
 $fcCount->execute([$uid]);$cards=$fcCount->fetchColumn();
  
 // Daily quiz trend last 7 days

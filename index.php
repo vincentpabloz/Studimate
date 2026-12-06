@@ -64,20 +64,20 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="<?= $showLogin ? 'Log in to your StudiMate study workspace.' : 'Organize lessons, practice with quizzes and flashcards, and track your study progress.' ?>">
+<meta name="description" content="<?= $showLogin ? 'Log in to your StudiMate study workspace.' : 'Organize board-exam review lessons, practice with quizzes and flashcards, and track your progress while making room for life beyond studying.' ?>">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Study smarter' ?>">
-<meta property="og:description" content="Organize lessons, practice with AI-powered quizzes and flashcards, and track study progress.">
+<meta property="og:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Board Exam Prep That Fits Your Life' ?>">
+<meta property="og:description" content="Prepare for board exams with organized review, focused quiz and flashcard practice, and a steady routine that leaves room for life.">
 <?php $socialBaseUrl = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'); ?>
 <?php $socialBasePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/'); ?>
 <meta property="og:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Study smarter' ?>">
-<meta name="twitter:description" content="Your connected study workspace.">
+<meta name="twitter:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Board Exam Prep That Fits Your Life' ?>">
+<meta name="twitter:description" content="Organize board review, practice with quizzes and flashcards, and keep your study routine balanced.">
 <meta name="twitter:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
 <link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
-<title><?= $showLogin ? 'StudiMate – Log In' : 'StudiMate – Study smarter' ?></title>
+<title><?= $showLogin ? 'StudiMate – Log In' : 'StudiMate – Board Exam Prep That Fits Your Life' ?></title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">
 <link rel="stylesheet" href="assets/css/landing.css?v=<?=filemtime(__DIR__ . '/assets/css/landing.css')?>">
@@ -138,33 +138,33 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     <section class="landing-hero" id="home">
       <div class="landing-hero-inner">
         <div class="landing-hero-copy">
-          <span class="landing-eyebrow"><span aria-hidden="true"></span>Your study space, all connected</span>
-          <h1>Make every study session <em>count.</em></h1>
-          <p>Keep lessons organized, practice with AI-powered quizzes and flashcards, and see your progress improve over time.</p>
+          <span class="landing-eyebrow"><span aria-hidden="true"></span>Board-exam review, all in one place</span>
+          <h1>Get board-exam ready, <em>at your pace.</em></h1>
+          <p>Organize review lessons, practice with AI-powered quizzes and flashcards, and track your progress while making room for rest and life beyond exam day.</p>
           <div class="landing-hero-actions">
             <a class="landing-button landing-button-primary" href="register.php">Start studying <span aria-hidden="true">→</span></a>
             <a class="landing-button landing-button-secondary" href="#features">Explore features</a>
           </div>
           <div class="landing-benefits" aria-label="StudiMate benefits">
-            <span><b aria-hidden="true">✓</b> Organized subjects</span>
-            <span><b aria-hidden="true">✓</b> Smarter practice</span>
-            <span><b aria-hidden="true">✓</b> Progress insights</span>
+            <span><b aria-hidden="true">✓</b> Organized review</span>
+            <span><b aria-hidden="true">✓</b> Focused practice</span>
+            <span><b aria-hidden="true">✓</b> Room for life</span>
           </div>
         </div>
 
         <div class="study-preview" aria-label="Preview of the StudiMate study dashboard">
           <div class="study-preview-top">
-            <span class="study-preview-status"><i aria-hidden="true"></i> Your study workspace</span>
+            <span class="study-preview-status"><i aria-hidden="true"></i> Your board-review workspace</span>
             <span class="study-preview-tag">Preview</span>
           </div>
           <div class="study-preview-panel">
             <div class="study-preview-brand">
               <span class="study-preview-mark" aria-hidden="true">S</span>
               <strong>StudiMate</strong>
-              <span>My workspace</span>
+              <span>Board review</span>
             </div>
             <div class="study-preview-heading">
-              <div><small>STUDY OVERVIEW</small><h2>Progress at a glance.</h2></div>
+              <div><small>BOARD REVIEW</small><h2>Progress at a glance.</h2></div>
               <span class="study-preview-period">This week</span>
             </div>
             <div class="study-preview-stats">
@@ -196,28 +196,28 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     <section class="landing-features" id="features">
       <div class="landing-section-inner">
         <div class="landing-section-heading">
-          <span class="landing-eyebrow">A better way to learn</span>
-          <h2>From your first lesson to real progress.</h2>
-          <p>Everything you need to make studying feel clear, focused, and rewarding.</p>
+          <span class="landing-eyebrow">Prepare with a healthier rhythm</span>
+          <h2>Focused board review, balanced with real life.</h2>
+          <p>Build confidence through organized practice and steady progress, without treating every hour as study time.</p>
         </div>
         <div class="landing-feature-grid">
           <article class="landing-feature-card">
             <span class="landing-feature-number">01</span>
             <div class="landing-feature-icon" aria-hidden="true"><i class="fas fa-layer-group"></i></div>
-            <h3>Keep subjects organized</h3>
-            <p>Bring your subjects, lessons, and study materials together in one easy-to-navigate space.</p>
+            <h3>Organize your board review</h3>
+            <p>Bring review subjects, lessons, and study materials together in one easy-to-follow workspace.</p>
           </article>
           <article class="landing-feature-card">
             <span class="landing-feature-number">02</span>
             <div class="landing-feature-icon" aria-hidden="true"><i class="fas fa-brain"></i></div>
-            <h3>Practice actively</h3>
-            <p>Turn lesson content into quizzes and flashcards to help reinforce what you are learning.</p>
+            <h3>Practice for exam day</h3>
+            <p>Turn review lessons into quizzes and flashcards to test your recall and reinforce key topics.</p>
           </article>
           <article class="landing-feature-card">
             <span class="landing-feature-number">03</span>
             <div class="landing-feature-icon" aria-hidden="true"><i class="fas fa-chart-line"></i></div>
-            <h3>See your progress</h3>
-            <p>Review quiz attempts and study activity so you can spot growth and decide what to revisit.</p>
+            <h3>Keep a sustainable pace</h3>
+            <p>See your quiz and study progress, choose what to revisit, and leave space for rest and daily life.</p>
           </article>
         </div>
         <a class="landing-button landing-button-light" href="register.php">Create your free account <span aria-hidden="true">→</span></a>
@@ -235,7 +235,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   </main>
   <footer class="landing-footer">
     <a class="landing-footer-brand" href="#home">StudiMate</a>
-    <span>Study with purpose. Grow with confidence.</span>
+    <span>Prepare with purpose. Make room for life.</span>
     <span><a href="privacy.php">Privacy Policy</a> &nbsp; <a href="terms.php">Terms &amp; Conditions</a></span>
   </footer>
 </div>

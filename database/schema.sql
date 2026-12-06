@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
     temporary_password_expires_at DATETIME DEFAULT NULL,
     university VARCHAR(150) DEFAULT '',
     major VARCHAR(150) DEFAULT '',
+    course VARCHAR(80) NOT NULL DEFAULT 'Other',
+    course_other VARCHAR(150) DEFAULT NULL,
     nickname VARCHAR(50) DEFAULT NULL,
     age TINYINT UNSIGNED DEFAULT NULL,
     profile_completed TINYINT(1) NOT NULL DEFAULT 1,
@@ -21,7 +23,21 @@ CREATE TABLE IF NOT EXISTS users (
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     last_login_at DATETIME DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY unique_unsubscribe_token (unsubscribe_token)
+    UNIQUE KEY unique_unsubscribe_token (unsubscribe_token),
+    KEY idx_users_course_created (course, created_at)
+);
+
+INSERT INTO `users` (
+    `id`, `name`, `email`, `password`, `must_change_password`,
+    `temporary_password_hash`, `temporary_password_expires_at`,
+    `university`, `major`, `role`, `notif_reviews`, `notif_quizzes`,
+    `unsubscribe_token`, `is_active`, `last_login_at`, `created_at`,
+    `nickname`, `age`, `profile_completed`
+) VALUES (
+    1, 'Administrator', 'studimatecaps@gmail.com',
+    '$2y$10$yeWVTvjPOtP0K7xe5.fWAeO6wah8N2D7kJxPExNui54VCOFVLFFf.',
+    0, NULL, NULL, '', '', 'admin', 1, 0, NULL, 1,
+    '2026-12-02 14:20:22', '2026-10-18 16:25:15', NULL, NULL, 1
 );
 
 CREATE TABLE IF NOT EXISTS user_activity_days (
@@ -41,6 +57,15 @@ CREATE TABLE IF NOT EXISTS subjects (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS content_topic_groups (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    original_lesson_id INT DEFAULT NULL,
+    original_user_id INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_content_topic_original_user (original_user_id)
+);
+
 CREATE TABLE IF NOT EXISTS lessons (
     id INT AUTO_INCREMENT PRIMARY KEY,
     subject_id INT NOT NULL,
@@ -49,8 +74,19 @@ CREATE TABLE IF NOT EXISTS lessons (
     content_hash CHAR(64) DEFAULT NULL,
     normalized_content_hash CHAR(64) DEFAULT NULL,
     version INT NOT NULL DEFAULT 1,
+    topic_group_id INT DEFAULT NULL,
     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
+    KEY idx_lesson_topic_group (topic_group_id),
+    FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_lesson_topic_group FOREIGN KEY (topic_group_id) REFERENCES content_topic_groups(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS content_embedding_cache (
+    source_hash CHAR(64) NOT NULL,
+    model VARCHAR(100) NOT NULL,
+    embedding_json LONGTEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (source_hash, model)
 );
 
 CREATE TABLE IF NOT EXISTS lesson_embeddings (
@@ -61,7 +97,41 @@ CREATE TABLE IF NOT EXISTS lesson_embeddings (
     embedding_json LONGTEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_lesson_embedding (lesson_id, source_hash, model),
+    KEY idx_lesson_embedding_model_source (model, source_hash),
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS content_reuse_log (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    topic_group_id INT DEFAULT NULL,
+    content_hash CHAR(64) NOT NULL,
+    tool_type ENUM('explanation','quiz','flashcard','microlearning','mixed') NOT NULL,
+    original_lesson_id INT DEFAULT NULL,
+    original_user_id INT DEFAULT NULL,
+    reusing_lesson_id INT DEFAULT NULL,
+    reusing_user_id INT NOT NULL,
+    match_type ENUM('same','similar','unique','mixed') NOT NULL,
+    similarity DECIMAL(6,5) DEFAULT NULL,
+    `event` ENUM('generated','reused') NOT NULL,
+    combined_tool_id INT DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_reuse_event_date (`event`, created_at),
+    KEY idx_reuse_topic_event (topic_group_id, `event`),
+    KEY idx_reuse_filters (tool_type, match_type, created_at),
+    KEY idx_reuse_user_date (reusing_user_id, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS content_reuse_sources (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    reuse_log_id INT NOT NULL,
+    source_lesson_id INT DEFAULT NULL,
+    topic_group_id INT DEFAULT NULL,
+    similarity DECIMAL(6,5) DEFAULT NULL,
+    share_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+    source_status ENUM('reused','similar','new') NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_reuse_source_log (reuse_log_id),
+    KEY idx_reuse_source_topic_status (topic_group_id, source_status)
 );
 
 CREATE TABLE IF NOT EXISTS documents (
@@ -118,7 +188,7 @@ CREATE TABLE IF NOT EXISTS document_chunks (
     FOREIGN KEY (knowledge_chunk_id) REFERENCES knowledge_chunks(id) ON DELETE RESTRICT
 );
 
--- UNIQUE prevents duplicate AI calls = saves Hugging Face tokens
+-- UNIQUE prevents duplicate Gemini API calls.
 CREATE TABLE IF NOT EXISTS study_tools (
     id INT AUTO_INCREMENT PRIMARY KEY,
     lesson_id INT NOT NULL,
@@ -126,9 +196,23 @@ CREATE TABLE IF NOT EXISTS study_tools (
     content LONGTEXT NOT NULL,
     source_hash CHAR(64) DEFAULT NULL,
     source_version INT DEFAULT NULL,
+    generation_key CHAR(64) NOT NULL DEFAULT '',
     generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     KEY lesson_id_idx (lesson_id),
-    UNIQUE KEY unique_versioned_tool (lesson_id, type, source_version),
+    UNIQUE KEY unique_study_tool_generation (lesson_id, type, source_version, generation_key),
+    FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS study_tool_reports (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    lesson_id INT NOT NULL,
+    tool_type ENUM('quiz','flashcard') NOT NULL,
+    item_index INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_study_tool_report (user_id, lesson_id, tool_type, item_index),
+    KEY study_tool_report_lesson (lesson_id, tool_type),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
 );
 
@@ -155,6 +239,7 @@ CREATE TABLE IF NOT EXISTS quiz_results (
     next_retake_at DATETIME NOT NULL,
     taken_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     KEY quiz_retake_lookup (user_id, lesson_id, completed_at),
+    KEY idx_quiz_lesson_completed (lesson_id, completed_at, id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
 );
@@ -207,6 +292,7 @@ CREATE TABLE IF NOT EXISTS micro_progress (
     attempts INT NOT NULL DEFAULT 1,
     completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_micro_progress (user_id, lesson_id, source_version, unit_index),
+    KEY idx_micro_lesson_completed (lesson_id, source_version, completed_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
 );
@@ -241,4 +327,22 @@ CREATE TABLE IF NOT EXISTS evaluation_scores (
     score TINYINT NOT NULL,
     PRIMARY KEY (evaluation_id, item_key),
     FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS feedback (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    `subject` VARCHAR(150) NOT NULL,
+    category ENUM('bug','suggestion','complaint','content_issue','other') NOT NULL,
+    related_subject VARCHAR(150) DEFAULT NULL,
+    message TEXT NOT NULL,
+    rating TINYINT UNSIGNED DEFAULT NULL,
+    status ENUM('new','read','resolved') NOT NULL DEFAULT 'new',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_feedback_user_created (user_id, created_at),
+    KEY idx_feedback_status_created (status, created_at),
+    KEY idx_feedback_category_created (category, created_at),
+    KEY idx_feedback_related_subject (related_subject),
+    CONSTRAINT fk_feedback_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
