@@ -45,19 +45,23 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SE
             }
             $_SESSION['user_role'] = $activeRow['role'];
             $_SESSION['password_change_required'] = (int)$activeRow['must_change_password'] === 1;
-            $adminOnlyPages = ['admin.php', 'admin_health.php', 'admin_users.php', 'admin_profile.php', 'admin_activity.php', 'admin_trends.php', 'admin_feedback.php', 'admin_content_reuse.php', 'admin_course_progress.php', 'admin_attempt_progress.php', 'feedback_api.php'];
+            $adminOnlyPages = ['admin.php', 'admin_health.php', 'admin_users.php', 'admin_profile.php', 'admin_activity.php', 'admin_trends.php', 'admin_feedback.php', 'admin_content_reuse.php', 'admin_course_progress.php', 'admin_attempt_progress.php', 'admin_lessons.php', 'feedback_api.php'];
             $publicPages = ['logout.php', 'index.php', 'register.php', 'forgot_password.php', 'reset_password.php', 'unsubscribe.php'];
+            $studentPages = ['dashboard.php', 'subjects.php', 'lessons.php', 'study.php', 'ai_tools.php', 'micro.php', 'schedule.php', 'progress.php', 'recommendations.php', 'profile.php', 'settings.php', 'evaluate.php', 'upload_document.php', 'download_document.php', 'save_quiz.php', 'save_micro.php', 'quiz_status.php', 'report_study_item.php'];
             $thisPage = basename((string)($_SERVER['PHP_SELF'] ?? ''));
+            $scriptName = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+            $inAdminArea = strpos($scriptName, '/admin/') !== false;
+            $inStudentArea = strpos($scriptName, '/student/') !== false;
             if ($_SESSION['password_change_required'] && !in_array($thisPage, ['change_temporary_password.php', 'logout.php'], true)) {
-                header('Location: ' . $webRoot . '/change_temporary_password.php');
+                header('Location: ' . $webRoot . '/auth/change_temporary_password.php');
                 exit;
             }
             if ($activeRow['role'] === 'student' && !(int)$activeRow['profile_completed'] && !in_array($thisPage, ['dashboard.php', 'logout.php'], true)) {
-                header('Location: ' . $webRoot . '/dashboard.php');
+                header('Location: ' . $webRoot . '/student/dashboard.php');
                 exit;
             }
-            if ($activeRow['role'] === 'admin' && !in_array($thisPage, array_merge($adminOnlyPages, $publicPages), true)) {
-                header('Location: ' . $webRoot . '/modules/admin.php');
+            if ($activeRow['role'] === 'admin' && !in_array($thisPage, $publicPages, true) && $thisPage !== 'feedback_api.php' && ($inStudentArea || (!$inAdminArea && in_array($thisPage, $studentPages, true)))) {
+                header('Location: ' . $webRoot . '/admin/admin.php');
                 exit;
             }
         }

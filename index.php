@@ -1,7 +1,7 @@
 <?php
 session_start();
-if(isset($_SESSION['user_id'])){header("Location: ".((($_SESSION['user_role']??'')==='admin')?"modules/admin.php":"dashboard.php"));exit;}
-require 'config/db.php';
+if(isset($_SESSION['user_id'])){header('Location: '.((($_SESSION['user_role']??'')==='admin')?'admin/admin.php':'student/dashboard.php'));exit;}
+require __DIR__ . '/config/db.php';
 $showLogin=($_SERVER['REQUEST_METHOD']==='POST')
   ||isset($_GET['deactivated'])
   ||(($_GET['view']??'')==='login');
@@ -46,10 +46,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $_SESSION['password_change_required']=$temporaryPasswordMatches||(int)($user['must_change_password']??0)===1;
       try{$pdo->prepare('UPDATE users SET last_login_at=NOW() WHERE id=?')->execute([$user['id']]);}catch(PDOException $e){/* column not created yet */}
       $destination=$_SESSION['password_change_required']
-        ?'change_temporary_password.php'
+        ?'auth/change_temporary_password.php'
         :($user['role']==='admin'
-          ?'modules/admin.php'
-          :'dashboard.php');
+          ?'admin/admin.php'
+          :'student/dashboard.php');
       header('Location: '.$destination);exit;
     }else{
       $_SESSION['login_fail']=($_SESSION['login_fail']??0)+1;
@@ -86,7 +86,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <body>
 <?php if($showLogin): ?>
 <div class="public-auth-shell">
-  <?php include 'includes/public_header.php'; ?>
+  <?php $publicBase=''; include __DIR__ . '/includes/public_header.php'; ?>
   <div class="auth-page login-page auth-main">
   <div class="auth-layout">
     <div class="auth-form-column">
@@ -121,18 +121,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             </div>
             <div class="field-error"></div>
           </div>
-          <div class="forgot-link"><a href="forgot_password.php">Forgot password?</a></div>
+          <div class="forgot-link"><a href="auth/forgot_password.php">Forgot password?</a></div>
           <button type="submit" class="btn btn-primary">Log In</button>
         </form>
       </div>
     </div>
-    <?php include 'includes/auth_showcase.php'; ?>
+    <?php $publicBase=''; include __DIR__ . '/includes/auth_showcase.php'; ?>
   </div>
   </div>
 </div>
 <?php else: ?>
 <div class="public-landing">
-  <?php include 'includes/public_header.php'; ?>
+  <?php $publicBase=''; include __DIR__ . '/includes/public_header.php'; ?>
 
   <main>
     <section class="landing-hero" id="home">
@@ -142,7 +142,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <h1>Get board-exam ready, <em>at your pace.</em></h1>
           <p>Organize review lessons, practice with AI-powered quizzes and flashcards, and track your progress while making room for rest and life beyond exam day.</p>
           <div class="landing-hero-actions">
-            <a class="landing-button landing-button-primary" href="register.php">Start studying <span aria-hidden="true">→</span></a>
+            <a class="landing-button landing-button-primary" href="auth/register.php">Start studying <span aria-hidden="true">→</span></a>
             <a class="landing-button landing-button-secondary" href="#features">Explore features</a>
           </div>
           <div class="landing-benefits" aria-label="StudiMate benefits">
@@ -220,7 +220,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             <p>See your quiz and study progress, choose what to revisit, and leave space for rest and daily life.</p>
           </article>
         </div>
-        <a class="landing-button landing-button-light" href="register.php">Create your free account <span aria-hidden="true">→</span></a>
+        <a class="landing-button landing-button-light" href="auth/register.php">Create your free account <span aria-hidden="true">→</span></a>
       </div>
     </section>
 

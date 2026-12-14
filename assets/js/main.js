@@ -126,7 +126,7 @@ function showResult(){
     const lid=document.getElementById('lessonId');
     if(lid){
       const csrf=document.getElementById('quizCsrfToken');
-      fetch('save_quiz.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lesson_id:lid.value,answers:qAnswers,csrf_token:csrf?csrf.value:''})})
+      fetch('actions/save_quiz.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lesson_id:lid.value,answers:qAnswers,csrf_token:csrf?csrf.value:''})})
         .then(r=>r.json()).then(d=>{if(d.success)showToast('Score saved!');else showToast(d.error||'Could not save quiz result.','error')})
         .catch(()=>showToast('Could not save quiz result. Please try again.','error'));
     }
@@ -218,7 +218,7 @@ function closeStudyModal(){
 
 async function fetchQuizStatus(requestId=++studyRequestId){
   try{
-    const response=await fetch(`quiz_status.php?lesson_id=${encodeURIComponent(studyLessonId)}`,{headers:{'Accept':'application/json'}});
+    const response=await fetch(`actions/quiz_status.php?lesson_id=${encodeURIComponent(studyLessonId)}`,{headers:{'Accept':'application/json'}});
     const data=await response.json();
     if(!response.ok||!data.success)throw new Error(data.error||'Could not check quiz eligibility.');
     if(requestId!==studyRequestId||studyMode!=='quiz'||!document.getElementById('studyModal').classList.contains('open'))return;
@@ -412,7 +412,7 @@ async function reportStudyItem(button){
   button.disabled=true;
   if(status)status.textContent='Sending report...';
   try{
-    const response=await fetch('report_study_item.php',{
+    const response=await fetch('actions/report_study_item.php',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       credentials:'same-origin',
@@ -480,7 +480,7 @@ async function submitStudyQuiz(){
   document.getElementById('studyLastAttempt').textContent='Saving your attempt…';
   document.getElementById('studyHistory').replaceChildren();
   try{
-    const response=await fetch('save_quiz.php',{
+    const response=await fetch('actions/save_quiz.php',{
       method:'POST',
       headers:{'Content-Type':'application/json','Accept':'application/json'},
       body:JSON.stringify({lesson_id:studyLessonId,study_tool_id:studyToolIds.quiz,answers:studyAnswers,csrf_token:studyCsrfToken})
@@ -822,7 +822,7 @@ function initFeedbackPage(){
   {
     const form=document.querySelector('[data-feedback-form]');
     if(form){
-      const endpoint=form.dataset.api||'feedback_api.php';
+      const endpoint=form.dataset.api||'actions/feedback_api.php';
       const csrfToken=form.dataset.csrf||'';
       const dialog=document.getElementById('feedbackFormDialog');
       const trigger=document.querySelector('[data-feedback-open]');
@@ -912,7 +912,7 @@ function initFeedbackPage(){
   }
   const root=document.querySelector('[data-feedback-page]');
   if(!root)return;
-  const endpoint=root.dataset.api||'feedback_api.php';
+  const endpoint=root.dataset.api||'actions/feedback_api.php';
   const csrfToken=root.dataset.csrf||'';
   const list=root.querySelector('[data-feedback-list]');
   const loadError=root.querySelector('[data-feedback-load-error]');
@@ -1169,7 +1169,7 @@ function initAdminFeedbackActions(){
   const submitAction=async form=>{
     const payload=Object.fromEntries(new FormData(form).entries());
     try{
-      const result=await feedbackApiPost('feedback_api.php',payload);
+      const result=await feedbackApiPost('actions/feedback_api.php',payload);
       showToast(result.message,'success');
       window.location.reload();
     }catch(error){

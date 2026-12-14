@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../includes/micro_helpers.php';
+require __DIR__ . '/../includes/lesson_unit_helpers.php';
 
 $json = '[{"title":"Unit one","content":"Short text about one idea.","takeaway":"One idea.","question":"What is it?","options":["A","B","C","D"],"answer":2}]';
 $units = microParseUnits($json);
@@ -43,6 +44,20 @@ if (estimateStudyItemCapacity(str_repeat('word ', 100)) !== 4
 
 if (strpos(microBuildPrompt('Title', 'Body text', 1, 1, 4), 'Split the material into 4 short units') === false) {
     throw new RuntimeException('The prompt should ask for the requested number of units.');
+}
+
+$unitText = "Introduction\n\n" . str_repeat('A short lesson paragraph. ', 120) . "\n\nSecond Section\n\n" . str_repeat('Another supported paragraph. ', 120);
+$units = splitLessonUnits($unitText, 650, 10);
+if (count($units) < 1 || count($units) > 10) {
+    throw new RuntimeException('Lesson splitting should produce between one and ten units.');
+}
+foreach ($units as $unit) {
+    if (lessonUnitWordCount($unit) < 100) {
+        throw new RuntimeException('Small lesson units should be merged with neighboring content.');
+    }
+}
+if (!sourceQuoteIsExact($unitText, 'A short lesson paragraph.') || sourceQuoteIsExact($unitText, 'invented material')) {
+    throw new RuntimeException('Source quotes must be exact text copied from the lesson.');
 }
 
 echo "Micro helper tests passed.\n";

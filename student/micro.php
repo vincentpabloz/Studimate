@@ -1,0 +1,94 @@
+<?php
+session_start();
+if(!isset($_SESSION['user_id'])){header('Location: ../index.php');exit;}
+require __DIR__ . '/../config/db.php';
+require __DIR__ . '/../includes/content_helpers.php';
+require __DIR__ . '/../includes/micro_helpers.php';
+require_once __DIR__ . '/../includes/content_reuse_helpers.php';
+require_once __DIR__ . '/../includes/admin_helpers.php';
+require_once __DIR__ . '/../config/env.php';
+
+$uid=(int)$_SESSION['user_id'];
+$redirectToStudy=static function(int $lessonId,bool $open=false):void{
+  $url='study.php?lesson_id='.$lessonId.'&tab=microlearning';
+  if($open)$url.='&open=1';
+  header('Location: '.$url);
+  exit;
+};
+
+if($_SERVER['REQUEST_METHOD']!=='POST'){
+  $lessonId=filter_var($_GET['lesson_id']??null,FILTER_VALIDATE_INT);
+  if($lessonId===false||$lessonId===null||$lessonId<1){
+    header('Location: ai_tools.php');
+    exit;
+  }
+  $redirectToStudy((int)$lessonId,isset($_GET['open']));
+}
+
+$lessonId=filter_var($_POST['lesson_id']??null,FILTER_VALIDATE_INT);
+if($lessonId===false||$lessonId===null||$lessonId<1){
+  http_response_code(400);
+  exit('Choose a valid lesson.');
+}
+$lessonId=(int)$lessonId;
+
+$submittedToken=$_POST['csrf_token']??null;
+if(!is_string($submittedToken)||!hash_equals((string)($_SESSION['csrf_token']??''),$submittedToken)){
+  $_SESSION['microlearning_error']='Your session expired. Reload the page and try again.';
+  $redirectToStudy($lessonId);
+}
+
+$lessonQuery=$pdo->prepare('SELECT l.*,s.subject_name FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND s.user_id=?');
+$lessonQuery->execute([$lessonId,$uid]);
+$lesson=$lessonQuery->fetch();
+if(!$lesson){
+  http_response_code(404);
+  exit('Lesson not found.');
+}
+
+$sourceText=microLessonText($pdo,$uid,$lesson);
+if(microWordCount($sourceText)<=10){
+  $_SESSION['microlearning_error']='We couldn\'t read text from this file.';
+  $redirectToStudy($lessonId);
+}
+
+$force=($_POST['force_regenerate']??'')==='1';
+$autoCapacity=max(1,estimateStudyItemCapacity($sourceText));
+$cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
+if($cachedUnits!==null&&count($cachedUnits)>$autoCapacity)$cachedUnits=null;
+if(!$force&&$cachedUnits!==null){
+  $match=contentReuseFindBestMatch($pdo,$lesson);
+  $reuse=$match?[
+    'original_lesson_id'=>(int)$match['id'],
+    'original_user_id'=>(int)$match['user_id'],
+    'match_type'=>(string)$match['match_type'],
+    'similarity'=>(float)$match['similarity'],
+  ]:null;
+  contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','reused',$reuse);
+  logActivity($pdo,$uid,'microlearning','cache');
+  $redirectToStudy($lessonId,true);
+}
+
+$apiKey=getenv('GEMINI_API_KEY')?:($_ENV['GEMINI_API_KEY']??'');
+if(!$apiKey){
+  $_SESSION['microlearning_error']='AI is not configured. Add GEMINI_API_KEY to the .env file.';
+  $redirectToStudy($lessonId);
+}
+
+$topic=contentReuseEnsureTopicGroup($pdo,$lessonId);
+if(($topic['match_type']??'')==='similar'){
+  $novel=contentReuseNovelLessonSource($pdo,$lesson,(int)$topic['topic_group_id']);
+  if(trim($novel)!=='')$lesson['_novel_source']=$novel;
+}
+$generationError=null;
+$generated=microGenerate($pdo,$uid,$lesson,$apiKey,$generationError,null,'auto');
+logActivity($pdo,$uid,'microlearning','ai',$generated===null?'error':'ok',$generationError);
+if($generated===null){
+  $_SESSION['microlearning_error']=$generationError??'AI could not generate the units. Try again.';
+  $redirectToStudy($lessonId);
+}
+
+microSave($pdo,$lesson,$generated,'auto');
+contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','generated');
+if($force)microResetProgress($pdo,$uid,$lesson,count($generated),'auto');
+$redirectToStudy($lessonId,true);

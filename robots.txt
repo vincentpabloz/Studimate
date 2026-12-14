@@ -5,7 +5,9 @@ Disallow: /database/
 Disallow: /includes/
 Disallow: /vendor/
 Disallow: /uploads/
-Disallow: /modules/
+Disallow: /admin/
+Disallow: /student/
+Disallow: /auth/
 
 Sitemap: /sitemap.xml
 

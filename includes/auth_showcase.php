@@ -12,7 +12,7 @@ $authShowcaseSlideCount = count($authShowcaseSlides);
   <div class="auth-showcase-frame" data-auth-slideshow role="region" aria-roledescription="carousel" aria-label="StudiMate feature slideshow" tabindex="0">
     <div class="auth-showcase-slides">
       <?php foreach ($authShowcaseSlides as $index => $slide):
-        $slideSource = 'assets/images/auth-slides/' . $slide['file'];
+        $slideSource = ($publicBase ?? '') . 'assets/images/auth-slides/' . $slide['file'];
       ?>
       <figure class="auth-showcase-slide<?=$index === 0 ? ' is-active' : ''?>" data-auth-slide
               role="group" aria-roledescription="slide"

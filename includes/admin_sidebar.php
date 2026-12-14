@@ -35,7 +35,7 @@ $_adminItems = [
   <nav class="sidebar-nav">
     <?php foreach ($_adminItems as $_file => $_item): $_on = $_adminPage === $_file; ?>
     <div class="nav-item">
-      <a href="<?= $base ?? '' ?>modules/<?= $_file ?>" class="<?= $_on ? 'active' : '' ?>">
+      <a href="<?= $base ?? '' ?>admin/<?= $_file ?>" class="<?= $_on ? 'active' : '' ?>">
         <i class="fas <?= $_item[1] ?>"></i> <?= htmlspecialchars($_item[0]) ?>
         <?php if ($_on): ?><span class="nav-dot"></span><?php endif; ?>
       </a>
@@ -51,7 +51,7 @@ $_adminItems = [
     </div>
   </div>
   <div class="sidebar-logout">
-    <a href="<?= $base ?? '' ?>logout.php" data-logout-confirm><i class="fas fa-sign-out-alt"></i> Log out</a>
+    <a href="<?= $base ?? '' ?>auth/logout.php" data-logout-confirm><i class="fas fa-sign-out-alt"></i> Log out</a>
   </div>
 </aside>
 
@@ -69,6 +69,6 @@ $_adminItems = [
     <button type="button" class="topbar-icon-btn topbar-theme-toggle theme-toggle" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
       <span data-theme-icon aria-hidden="true">☾</span>
     </button>
-    <a href="<?= $base ?? '' ?>modules/admin_profile.php" class="topbar-avatar" title="Profile"><?= htmlspecialchars($_adminInitial) ?></a>
+    <a href="<?= $base ?? '' ?>admin/admin_profile.php" class="topbar-avatar" title="Profile"><?= htmlspecialchars($_adminInitial) ?></a>
   </div>
 </div>

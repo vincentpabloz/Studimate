@@ -1,0 +1,1224 @@
+<?php
+session_start();
+if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
+require __DIR__ . '/../config/db.php';
+require __DIR__ . '/../includes/content_helpers.php';
+require __DIR__ . '/../includes/study_helpers.php';
+require_once __DIR__ . '/../includes/generation_count_helpers.php';
+require_once __DIR__ . '/../includes/lesson_unit_helpers.php';
+require_once __DIR__ . '/../includes/micro_helpers.php';
+require_once __DIR__ . '/../includes/study_bundle_helpers.php';
+require_once __DIR__ . '/../includes/content_reuse_helpers.php';
+require_once __DIR__ . '/../includes/admin_helpers.php';
+require_once __DIR__ . '/../includes/page_layout.php';
+require_once __DIR__ . '/../config/env.php';
+$uid=$_SESSION['user_id'];$base='../';
+
+$csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
+$_SESSION['csrf_token']=$csrfToken;
+$outputTypes=['explanation','quiz','flashcard'];
+$aiOutputTypes=['explanation','microlearning','quiz','flashcard'];
+$quizCountMode='auto';
+$fcCountMode='auto';
+$quizCount=15;
+$fcCount=8;
+$wanted=['quiz'=>$quizCount,'flashcard'=>$fcCount,'explanation'=>0];
+$countModes=['quiz'=>$quizCountMode,'flashcard'=>$fcCountMode,'explanation'=>'fixed'];
+$selectedType=$_GET['tab']??'explanation';
+if(!in_array($selectedType,$aiOutputTypes,true))$selectedType='explanation';
+$submittedTypes=$_SERVER['REQUEST_METHOD']==='POST'?($_POST['types']??[]):[$selectedType];
+if(!is_array($submittedTypes))$submittedTypes=[$submittedTypes];
+$selectedTypes=array_values(array_unique(array_filter($submittedTypes,fn($type)=>is_string($type)&&in_array($type,$aiOutputTypes,true))));
+$submittedLessonId=$_SERVER['REQUEST_METHOD']==='POST'?($_POST['lesson_id']??0):($_GET['lesson_id']??0);
+if(is_array($submittedLessonId))$submittedLessonId=reset($submittedLessonId);
+if(!$submittedLessonId&&!empty($_GET['lesson_ids']))$submittedLessonId=is_array($_GET['lesson_ids'])?reset($_GET['lesson_ids']):$_GET['lesson_ids'];
+$selectedLessonIds=[];
+$allowExtended=false;
+if(is_scalar($submittedLessonId)&&(int)$submittedLessonId>0)$selectedLessonIds[]=(int)$submittedLessonId;
+
+// Get all lessons for dropdown (grouped by subject)
+$allLessons=$pdo->prepare("
+  SELECT l.id,l.title,s.subject_name,s.color,s.subject_code,l.version
+  FROM lessons l JOIN subjects s ON l.subject_id=s.id
+  WHERE s.user_id=? ORDER BY s.subject_name,l.title
+");
+$allLessons->execute([$uid]);$lessonList=$allLessons->fetchAll();
+if(!$selectedLessonIds&&$lessonList)$selectedLessonIds[]=(int)$lessonList[0]['id'];
+
+// Resolve selected lessons only within the signed-in user's subjects.
+$selectedLessons=[];
+if($selectedLessonIds){
+  $placeholders=implode(',',array_fill(0,count($selectedLessonIds),'?'));
+  $lStmt=$pdo->prepare("SELECT l.*,s.subject_name,s.color,s.subject_code,s.id AS subject_id,s.user_id FROM lessons l JOIN subjects s ON l.subject_id=s.id WHERE l.id IN ($placeholders) AND s.user_id=?");
+  $lStmt->execute([...$selectedLessonIds,$uid]);
+  $byId=[];
+  foreach($lStmt->fetchAll() as $row)$byId[(int)$row['id']]=$row;
+  $selectedLessons=array_values(array_filter(array_map(fn($id)=>$byId[$id]??null,$selectedLessonIds)));
+  $selectedLessonIds=array_map(fn($lesson)=>(int)$lesson['id'],$selectedLessons);
+}
+$lesson=$selectedLessons[0]??null;
+$lesson_id=$lesson?(int)$lesson['id']:0;
+
+$AI_KEY=getenv('GEMINI_API_KEY')?:($_ENV['GEMINI_API_KEY']??'');
+$AI_MODEL=getenv('GEMINI_MODEL')?:($_ENV['GEMINI_MODEL']??'')?:'gemini-3.5-flash-lite';
+
+function callGemini(string $system,string $user,string $apiKey,?string &$error=null,?int &$httpStatus=null):?string{
+  global $AI_MODEL;
+  $error=null;
+  if(!$apiKey){$error='AI is not configured. Add GEMINI_API_KEY to the .env file.';return null;}
+  if(!function_exists('curl_init')){$error='PHP cURL is not enabled. Enable the cURL extension and restart Apache.';return null;}
+  $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($AI_MODEL).':generateContent';
+  $ch=curl_init($url);
+  curl_setopt_array($ch,[
+    CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,
+    CURLOPT_POSTFIELDS=>json_encode([
+      'systemInstruction'=>['parts'=>[['text'=>$system]]],
+      'contents'=>[['role'=>'user','parts'=>[['text'=>$user]]]],
+      'generationConfig'=>[
+        'temperature'=>0.25,
+        'maxOutputTokens'=>8192,
+        'responseMimeType'=>'application/json',
+      ],
+    ],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),
+    CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],
+    CURLOPT_TIMEOUT=>max(1,(int)(getenv('AI_TIMEOUT_SECONDS')?:60)),CURLOPT_CONNECTTIMEOUT=>5,
+  ]);
+  $res=curl_exec($ch);$httpStatus=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$curlError=curl_error($ch);curl_close($ch);
+  return parseGeminiResponse($res,$httpStatus,$curlError,$error);
+}
+
+function callAiBackup(string $system,string $user,?string $jsonType,bool &$attempted):?string{
+  $attempted=false;
+  $aiDir=dirname(__DIR__).DIRECTORY_SEPARATOR.'classes'.DIRECTORY_SEPARATOR.'AI'.DIRECTORY_SEPARATOR;
+  foreach(['AiProviderException.php','AiProviderInterface.php','AiHttp.php','GeminiProvider.php','OpenAiProvider.php','HuggingFaceProvider.php','AiCircuitBreaker.php','AiResponseCache.php','AiRouter.php'] as $file){
+    require_once $aiDir.$file;
+  }
+  $timeout=max(1,(int)(getenv('AI_TIMEOUT_SECONDS')?:15));
+  $enabled=static function(string $name):bool{
+    $value=getenv('AI_'.strtoupper($name).'_ENABLED');
+    return $value!==false&&in_array(strtolower(trim($value)),['1','true','yes','on'],true);
+  };
+  $providers=[
+    'openai'=>new OpenAiProvider(getenv('AI_OPENAI_API_KEY')?:'',getenv('AI_OPENAI_MODEL')?:'',getenv('AI_OPENAI_URL')?:'https://api.openai.com',$timeout,$enabled('openai')),
+    'huggingface'=>new HuggingFaceProvider(getenv('AI_HUGGINGFACE_API_KEY')?:(getenv('HF_TOKEN')?:''),getenv('AI_HUGGINGFACE_MODEL')?:'',getenv('AI_HUGGINGFACE_URL')?:'https://api-inference.huggingface.co',$timeout,$enabled('huggingface')),
+  ];
+  $ordered=[];
+  $priority=getenv('AI_PROVIDER_PRIORITY')?:'gemini,openai,huggingface';
+  foreach(array_filter(array_map('trim',explode(',',$priority))) as $name){
+    if(isset($providers[$name])&&$providers[$name]->isEnabled())$ordered[]=$providers[$name];
+  }
+  if(!$ordered)return null;
+  $attempted=true;
+  $storageRoot=sys_get_temp_dir().DIRECTORY_SEPARATOR.'studimate-ai';
+  $router=new AiRouter(
+    $ordered,
+    new AiCircuitBreaker($storageRoot.DIRECTORY_SEPARATOR.'circuit'),
+    new AiResponseCache($storageRoot.DIRECTORY_SEPARATOR.'cache',max(30,(int)(getenv('AI_CACHE_TTL_SECONDS')?:300))),
+    max(1,(int)(getenv('AI_CIRCUIT_COOLDOWN_SECONDS')?:60))
+  );
+  try{
+    $result=$router->generate($system."\n\n".$user,$jsonType);
+    return $result['text'];
+  }catch(RuntimeException $fallbackError){
+    return null;
+  }
+}
+
+function parseGeminiResponse($res,int $status,string $curlError,?string &$error=null):?string{
+  $error=null;
+  if($res===false){
+    $error=str_contains(strtolower($curlError),'resolve host')?'The server cannot resolve the Gemini API. Check the server DNS and internet connection.':'Could not connect to the Gemini API. Check the server network and TLS configuration.';
+    return null;
+  }
+  $data=json_decode($res,true);
+  if($status<200||$status>=300){
+    $error=match($status){
+      400,401,403=>'Gemini rejected the request. Check GEMINI_API_KEY and GEMINI_MODEL in .env.',
+      404=>'Gemini model not found. Check GEMINI_MODEL in .env.',
+      429=>'Gemini quota or rate limit reached. Wait a moment and try again.',
+      500,502,503=>'Gemini is temporarily unavailable. Try again shortly.',
+      default=>'Gemini request failed with HTTP '.$status.'.',
+    };
+    return null;
+  }
+  $text='';
+  foreach(($data['candidates'][0]['content']['parts']??[]) as $part){
+    if(is_string($part['text']??null))$text.=$part['text'];
+  }
+  if(trim($text)===''){$error='Gemini returned an empty response. Try again.';return null;}
+  return trim($text);
+}
+
+function callGeminiBatch(array $requests,string $apiKey):array{
+  if(count($requests)<2){
+    $results=[];
+    foreach($requests as $key=>$request){
+      $error=null;
+      $httpStatus=null;
+      $results[$key]=[
+        'content'=>callGemini($request['system'],$request['user'],$apiKey,$error,$httpStatus),
+        'error'=>$error,
+        'http_status'=>$httpStatus,
+      ];
+    }
+    return $results;
+  }
+  if(!function_exists('curl_multi_init')){
+    $results=[];
+    foreach($requests as $key=>$request){
+      $error=null;
+      $httpStatus=null;
+      $results[$key]=[
+        'content'=>callGemini($request['system'],$request['user'],$apiKey,$error,$httpStatus),
+        'error'=>$error,
+        'http_status'=>$httpStatus,
+      ];
+    }
+    return $results;
+  }
+
+  global $AI_MODEL;
+  $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($AI_MODEL).':generateContent';
+  $multi=curl_multi_init();
+  $handles=[];
+  foreach($requests as $key=>$request){
+    $handle=curl_init($url);
+    curl_setopt_array($handle,[
+      CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,
+      CURLOPT_POSTFIELDS=>json_encode([
+        'systemInstruction'=>['parts'=>[['text'=>$request['system']]]],
+        'contents'=>[['role'=>'user','parts'=>[['text'=>$request['user']]]]],
+        'generationConfig'=>[
+          'temperature'=>0.25,
+          'maxOutputTokens'=>8192,
+          'responseMimeType'=>'application/json',
+        ],
+      ],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),
+      CURLOPT_HTTPHEADER=>['Content-Type: application/json','x-goog-api-key: '.$apiKey],
+      CURLOPT_TIMEOUT=>max(1,(int)(getenv('AI_TIMEOUT_SECONDS')?:15)),CURLOPT_CONNECTTIMEOUT=>5,
+      CURLOPT_HTTP_VERSION=>CURL_HTTP_VERSION_2TLS,
+    ]);
+    curl_multi_add_handle($multi,$handle);
+    $handles[$key]=$handle;
+  }
+
+  do{
+    $multiStatus=curl_multi_exec($multi,$running);
+    if($running){
+      $selected=curl_multi_select($multi,1.0);
+      if($selected===-1)usleep(100000);
+    }
+  }while($running&&$multiStatus===CURLM_OK);
+
+  $results=[];
+  foreach($handles as $key=>$handle){
+    if($multiStatus!==CURLM_OK){
+      $error='Could not complete Gemini requests: '.curl_multi_strerror($multiStatus).'.';
+      $results[$key]=['content'=>null,'error'=>$error];
+      curl_multi_remove_handle($multi,$handle);
+      curl_close($handle);
+      continue;
+    }
+    $response=curl_multi_getcontent($handle);
+    $status=(int)curl_getinfo($handle,CURLINFO_HTTP_CODE);
+    $curlError=curl_error($handle);
+    $error=null;
+    $results[$key]=[
+      'content'=>parseGeminiResponse($response,$status,$curlError,$error),
+      'error'=>$error,
+      'http_status'=>$status,
+    ];
+    curl_multi_remove_handle($multi,$handle);
+    curl_close($handle);
+  }
+  curl_multi_close($multi);
+  return $results;
+}
+
+function itemCountOf(string $type,string $content):?int{
+  if($type==='quiz')return count(parseQuiz($content));
+  if($type==='flashcard')return count(parseFC($content));
+  return null;
+}
+
+function hasRequestedStudyItemCount(string $type,string $content,int $requested):bool{
+  $count=itemCountOf($type,$content);
+  return $count===null||$count>=$requested;
+}
+
+function studyGenerationKey(string $type,int $n,bool $allowExtended,?int $requestedN=null,string $countMode='fixed'):string{
+  global $AI_MODEL;
+  $settings=[
+    'type'=>$type,'n'=>$n,'requested_n'=>$requestedN??$n,'allow_extended'=>$allowExtended,'model'=>$AI_MODEL,'prompt_version'=>4,
+  ];
+  if($countMode==='auto')$settings['count_mode']='auto';
+  return hash('sha256',json_encode($settings,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+}
+
+function studyCacheType(string $type,int $n,bool $allowExtended,string $countMode='fixed'):string{
+  global $AI_MODEL;
+  $countSuffix=$countMode==='auto'?':countauto':'';
+  return $type.':n'.$n.$countSuffix.':extended'.($allowExtended?'1':'0').':model'.substr(hash('sha256',$AI_MODEL),0,12);
+}
+
+function effectiveItemCount(string $text,int $maximum):int{
+  return min($maximum,estimateStudyItemCapacity($text));
+}
+
+function limitStudySource(string $text,int $maxWords=3000):array{
+  preg_match_all('/\S+/u',$text,$matches,PREG_OFFSET_CAPTURE);
+  if(count($matches[0])<=$maxWords)return[$text,false];
+  $lastWord=$matches[0][$maxWords-1];
+  $end=(int)$lastWord[1]+strlen((string)$lastWord[0]);
+  return[rtrim(substr($text,0,$end)),true];
+}
+
+function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $allowExtended,string $generationKey,string $countMode='fixed',?array &$reuseInfo=null):?string{
+  $reuseInfo=null;
+  $sourceText=storedLessonSource($pdo,(int)($lesson['user_id']??0),$lesson);
+  $query=$pdo->prepare('SELECT content FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=?');
+  $query->execute([(int)$lesson['id'],$type,$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
+  $row=$query->fetch();
+  $validationError=null;
+  if($row&&validateStudyOutput($type,(string)$row['content'],$want,$allowExtended,$validationError,$sourceText)!==null
+    &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$row['content'],$want))){
+    $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+    return $row['content'];
+  }
+
+  // Exact normalized sources are a cheap first check before consulting embeddings.
+  $shared=$pdo->prepare('
+    SELECT st.content,source_lesson.id AS source_lesson_id,source_subject.user_id AS source_user_id
+    FROM study_tools st
+    JOIN lessons source_lesson ON source_lesson.id=st.lesson_id
+    JOIN subjects source_subject ON source_subject.id=source_lesson.subject_id
+    WHERE source_lesson.id<>?
+      AND (source_lesson.content_hash=? OR source_lesson.normalized_content_hash=?)
+      AND st.type=?
+      AND st.generation_key=?
+      AND st.source_hash=source_lesson.content_hash
+      AND st.source_version=source_lesson.version
+    ORDER BY (source_lesson.normalized_content_hash=?) DESC,st.generated_at ASC,st.id ASC
+  ');
+  $shared->execute([(int)$lesson['id'],(string)$lesson['content_hash'],(string)($lesson['normalized_content_hash']??''),$type,$generationKey,(string)($lesson['normalized_content_hash']??'')]);
+  while($candidate=$shared->fetch()){
+    $content=(string)$candidate['content'];
+    if(validateStudyOutput($type,$content,$want,$allowExtended,$validationError,$sourceText)===null
+      ||($countMode!=='auto'&&!hasRequestedStudyItemCount($type,$content,$want)))continue;
+    $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
+    $save->execute([(int)$lesson['id'],$type,$content,(string)$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
+    $reuseInfo=['original_lesson_id'=>(int)$candidate['source_lesson_id'],'original_user_id'=>(int)$candidate['source_user_id'],'match_type'=>'same','similarity'=>1.0];
+    return $content;
+  }
+
+  $semantic=contentReuseFindReusableOutput($pdo,$lesson,$type,$want,$generationKey,$allowExtended);
+  if($semantic!==null&&hasRequestedStudyItemCount($type,(string)$semantic['content'],$want)){
+    $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
+    $save->execute([(int)$lesson['id'],$type,$semantic['content'],(string)$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
+    $reuseInfo=$semantic;
+    return (string)$semantic['content'];
+  }
+  return null;
+}
+
+function contentReuseAiSourceEvent(PDO $pdo,array $lesson,string $event,?array $reuse=null):array{
+  $topic=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id']);
+  return ['lesson'=>$lesson,'event'=>$event,'reuse'=>$reuse,'match'=>$topic['match']];
+}
+
+function storedLessonSource(PDO $pdo,int $userId,array $lesson):string{
+  $query=$pdo->prepare('SELECT kc.content FROM lesson_chunks lc JOIN lessons l ON l.id=lc.lesson_id JOIN subjects s ON s.id=l.subject_id JOIN knowledge_chunks kc ON kc.id=lc.knowledge_chunk_id WHERE s.user_id=? AND lc.lesson_id=? AND lc.source_version=? ORDER BY lc.chunk_index');
+  $query->execute([$userId,(int)$lesson['id'],lessonSourceVersion($lesson)]);
+  $content=combineLessonChunkContent($query->fetchAll());
+  return $content??(string)$lesson['raw_text'];
+}
+
+function generateLessonOutput(string $type,string $text,string $token,int $n,bool $allowExtended,?string &$error=null,string $countMode='fixed'):?string{
+  $error=null;
+  if(function_exists('set_time_limit'))set_time_limit(125);
+  [$system,$user]=buildPrompt($type,$text,$n,$allowExtended);
+  for($attempt=0;$attempt<2;$attempt++){
+    $providerError=null;
+    $httpStatus=null;
+    $response=callGemini($system,$user,$token,$providerError,$httpStatus);
+    if($response===null&&$httpStatus!==400){
+      $fallbackAttempted=false;
+      $response=callAiBackup($system,$user,$type,$fallbackAttempted);
+      if($response===null&&$fallbackAttempted){
+        $error='AI providers are temporarily unavailable. Try again shortly.';
+        return null;
+      }
+    }
+    if($response===null){$error=$providerError;return null;}
+    $validationError=null;
+    $validated=validateStudyOutput($type,$response,$n,$allowExtended,$validationError,$text);
+    if($validated!==null){
+      $actualCount=itemCountOf($type,$validated);
+      if($actualCount!==null&&$actualCount<$n&&$countMode!=='auto'){
+        $error='This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. '
+          .'Choose Auto or a smaller count, or add more text.';
+        return null;
+      }
+      return $validated;
+    }
+    $fallbackAttempted=false;
+    $fallback=callAiBackup($system,$user,$type,$fallbackAttempted);
+    if($fallback!==null){
+      $fallbackValidationError=null;
+      $validated=validateStudyOutput($type,$fallback,$n,$allowExtended,$fallbackValidationError,$text);
+      if($validated!==null)return $validated;
+    }
+    if($fallbackAttempted){
+      $error='AI providers returned invalid study content. Please try again.';
+      return null;
+    }
+    if($attempt===0){
+      $user.="\n\nYour previous response failed validation: ".$validationError." Return a corrected JSON response, with no markdown or extra text.";
+    }
+  }
+  $error='Gemini returned invalid study content after one retry. Please try again.';
+  return null;
+}
+
+function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $type,int $maximum,bool $allowExtended,string $countMode='fixed'):array{
+  static $preparedSourceCache=[];
+  static $topicCache=[];
+  $lessonKey=(int)$lesson['id'].':'.lessonSourceVersion($lesson).':'.$userId;
+  if(!isset($preparedSourceCache[$lessonKey])){
+    $preparedSourceCache[$lessonKey]=storedLessonSource($pdo,$userId,$lesson);
+  }
+  $text=$preparedSourceCache[$lessonKey];
+  $truncated=false;
+  $words=preg_split('/\s+/u',trim($text),-1,PREG_SPLIT_NO_EMPTY)?:[];
+  $wordCount=count($words);
+  $autoQuiz=$countMode==='auto'&&$type!=='explanation';
+  if($wordCount<($autoQuiz?11:50)){
+    return['lesson'=>$lesson,'topic'=>null,'text'=>$text,'word_count'=>$wordCount,'truncated'=>$truncated,'n'=>0,'capacity'=>0,'count_error'=>null,'generation_key'=>''];
+  }
+  if(!isset($topicCache[(int)$lesson['id']]))$topicCache[(int)$lesson['id']]=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id']);
+  $topic=$topicCache[(int)$lesson['id']];
+  if(($topic['match_type']??'')==='similar'){
+    $novel=contentReuseNovelLessonSource($pdo,$lesson,(int)$topic['topic_group_id']);
+    if(trim($novel)!==''){
+      $text=$novel;
+      $truncated=false;
+      $words=preg_split('/\s+/u',trim($text),-1,PREG_SPLIT_NO_EMPTY)?:[];
+      $wordCount=count($words);
+    }
+  }
+  $maximum=$type==='quiz'?15:($type==='flashcard'?8:0);
+  $capacity=$type==='explanation'?0:effectiveItemCount($text,$maximum);
+  $count=$type==='explanation'?0:($autoQuiz?max(1,$capacity):$maximum);
+  $countError=$type!=='explanation'&&!$autoQuiz&&$maximum>$capacity
+    ?'This lesson can support about '.$capacity.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.'
+    :null;
+  return[
+    'lesson'=>$lesson,
+    'topic'=>$topic,
+    'text'=>$text,
+    'word_count'=>$wordCount,
+    'truncated'=>$truncated,
+    'n'=>$count,
+    'capacity'=>$capacity,
+    'count_error'=>$countError,
+    'generation_key'=>studyGenerationKey($type,$count,$allowExtended,$maximum,$countMode),
+  ];
+}
+
+function storeCombinedStudyOutput(PDO $pdo,int $userId,string $cacheKey,string $type,array $lessons,string $content):void{
+  $manifest=[];
+  foreach($lessons as $source)$manifest[]=['id'=>(int)$source['id'],'version'=>(int)$source['version'],'content_hash'=>$source['content_hash']];
+  $save=$pdo->prepare('INSERT INTO combined_study_tools (user_id,cache_key,type,source_manifest,content) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE source_manifest=VALUES(source_manifest),content=VALUES(content),generated_at=CURRENT_TIMESTAMP');
+  $save->execute([$userId,$cacheKey,$type,json_encode($manifest,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$content]);
+}
+
+function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token,bool $force=false,int $want=0,bool $allowExtended=false,string $countMode='fixed'):array{
+  $prepared=[];
+  $warnings=[];
+  foreach($lessons as $lesson){
+    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$want,$allowExtended,$countMode);
+    $minimumWords=($type!=='explanation'&&$countMode==='auto')?11:50;
+    if($source['word_count']<$minimumWords){
+      $message=$source['word_count']<=10?'We couldn\'t read text from this file.':'Add more text so we can create reliable study material.';
+      return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$message];
+    }
+    if(!empty($source['count_error']))return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$source['count_error']];
+    if($source['truncated'])$warnings[]='Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.';
+    $prepared[]=$source;
+  }
+  $saveGenerationKey=count($prepared)===1?$prepared[0]['generation_key']:studyGenerationKey($type,$want,$allowExtended,$want,$countMode);
+  $cacheType=studyCacheType($type,$want,$allowExtended,$countMode);
+  $cacheKey=studyOutputCacheKey($lessons,$cacheType);
+  $sharedCacheKey=sharedStudyOutputCacheKey($lessons,$cacheType);
+  if(count($lessons)>1&&!$force){
+    $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE user_id=? AND cache_key=? AND type=?');
+    $query->execute([$userId,$cacheKey,$type]);
+    $cached=$query->fetchColumn();
+    if($cached!==false){
+      $sourceEvents=[];
+      foreach($lessons as $source)$sourceEvents[]=contentReuseAiSourceEvent($pdo,$source,'reused');
+      return['content'=>$cached,'cached'=>true,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
+    }
+    $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE cache_key=? AND type=? ORDER BY generated_at DESC LIMIT 1');
+    $query->execute([$sharedCacheKey,$type]);
+    $cached=$query->fetchColumn();
+    if($cached!==false){
+      storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$lessons,(string)$cached);
+      $sourceEvents=[];
+      foreach($lessons as $source)$sourceEvents[]=contentReuseAiSourceEvent($pdo,$source,'reused');
+      return['content'=>$cached,'cached'=>true,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
+    }
+  }
+
+  $generated=[];
+  $sourceEvents=[];
+  $usedAi=false;
+  foreach($prepared as $source){
+    $lesson=$source['lesson'];
+    $reuseInfo=null;
+    $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode,$reuseInfo);
+    if($content===null){
+      if(!$token)return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
+      $generationError=null;
+      $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError,$countMode);
+      if($content===null){
+        $reason=$generationError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
+        return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$reason];
+      }
+      $usedAi=true;
+      $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'generated');
+    }else{
+      $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo);
+    }
+    $lesson['tool_content']=$content;
+    $generated[]=$lesson;
+  }
+
+  if(count($generated)===1)return['content'=>$generated[0]['tool_content'],'cached'=>!$usedAi,'combined'=>false,'generation_key'=>$saveGenerationKey,'n'=>$prepared[0]['n'],'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
+  $content=mergeStoredStudyContent($generated,$type);
+  if($content===null)return['content'=>null,'cached'=>false,'combined'=>true,'error'=>'Stored outputs could not be combined.'];
+  storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$generated,$content);
+  storeCombinedStudyOutput($pdo,$userId,$sharedCacheKey,$type,$generated,$content);
+  return['content'=>$content,'cached'=>!$usedAi,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'n'=>array_sum(array_column($prepared,'n')),'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
+}
+
+function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $token,bool $force,array $wanted,bool $allowExtended,array $countModes):array{
+  if(count($lessons)!==1){
+    $results=[];
+    foreach($types as $type){
+      $results[$type]=getOrGen($pdo,$userId,$type,$lessons,$token,$force,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
+    }
+    return $results;
+  }
+
+  $lesson=$lessons[0];
+  $results=[];
+  $requests=[];
+  $sourceData=[];
+  foreach($types as $type){
+    $maximum=(int)($wanted[$type]??0);
+    $countMode=$countModes[$type]??'fixed';
+    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$maximum,$allowExtended,$countMode);
+    $minimumWords=($type!=='explanation'&&$countMode==='auto')?11:50;
+    $warning=$source['truncated']?'Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.':'';
+    if($source['word_count']<$minimumWords){
+      $message=$source['word_count']<=10?'We couldn\'t read text from this file.':'Add more text so we can create reliable study material.';
+      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$message];
+      continue;
+    }
+    if(!empty($source['count_error'])){
+      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$source['count_error']];
+      continue;
+    }
+
+    $reuseInfo=null;
+    $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode,$reuseInfo);
+    if($content!==null){
+      $results[$type]=[
+        'content'=>$content,'cached'=>true,'combined'=>false,
+        'generation_key'=>$source['generation_key'],'n'=>$source['n'],
+        'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo)],
+        'warning'=>$warning,'error'=>null,
+      ];
+      continue;
+    }
+    if(!$token){
+      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
+      continue;
+    }
+
+    [$system,$user]=buildPrompt($type,$source['text'],$source['n'],$allowExtended);
+    $requests[$type]=['system'=>$system,'user'=>$user];
+    $sourceData[$type]=[
+      'source'=>$source,'count_mode'=>$countMode,
+      'system'=>$system,'user'=>$user,'warning'=>$warning,
+    ];
+  }
+
+  if(!$requests)return $results;
+  if(function_exists('set_time_limit'))set_time_limit(125);
+  $responses=callGeminiBatch($requests,$token);
+  $retryRequests=[];
+  foreach($sourceData as $type=>$data){
+    $response=$responses[$type]['content']??null;
+    if($response===null){
+      if((int)($responses[$type]['http_status']??0)===400){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$responses[$type]['error']??'Gemini rejected the request.'];
+        continue;
+      }
+      $fallbackAttempted=false;
+      $response=callAiBackup($data['system'],$data['user'],$type,$fallbackAttempted);
+      if($response===null){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$fallbackAttempted?'AI providers are temporarily unavailable. Try again shortly.':($responses[$type]['error']??'Gemini returned an empty response. Try again.')];
+        continue;
+      }
+    }
+    $validationError=null;
+    $validated=validateStudyOutput($type,$response,(int)$data['source']['n'],$allowExtended,$validationError,(string)$data['source']['text']);
+    if($validated===null){
+      $fallbackAttempted=false;
+      $fallback=callAiBackup($data['system'],$data['user'],$type,$fallbackAttempted);
+      if($fallback!==null){
+        $fallbackValidationError=null;
+        $validated=validateStudyOutput($type,$fallback,(int)$data['source']['n'],$allowExtended,$fallbackValidationError,(string)$data['source']['text']);
+      }
+      if($validated===null&&$fallbackAttempted){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'AI providers returned invalid study content. Please try again.'];
+        continue;
+      }
+    }
+    if($validated!==null){
+      $countError=null;
+      $actualCount=itemCountOf($type,$validated);
+      if($type==='quiz'&&$actualCount!==null&&!lessonHasEnoughQuizQuestions($actualCount)){
+        $countError='This lesson is too short for a quiz. Add more content.';
+      }
+      if($actualCount!==null&&$actualCount<(int)$data['source']['n']&&$data['count_mode']!=='auto'){
+        if($countError===null) $countError='This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.';
+      }
+      if($countError!==null){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$countError];
+      }else{
+        $results[$type]=[
+          'content'=>$validated,'cached'=>false,'combined'=>false,
+          'generation_key'=>$data['source']['generation_key'],'n'=>$data['source']['n'],
+          'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'generated')],
+          'warning'=>$data['warning'],'error'=>null,
+        ];
+      }
+      continue;
+    }
+    $retryRequests[$type]=[
+      'system'=>$data['system'],
+      'user'=>$data['user']."\n\nYour previous response failed validation: ".$validationError." Return a corrected JSON response, with no markdown or extra text.",
+    ];
+  }
+
+  if($retryRequests){
+    $retryResponses=callGeminiBatch($retryRequests,$token);
+    foreach($retryRequests as $type=>$request){
+      $response=$retryResponses[$type]['content']??null;
+      if($response===null){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$retryResponses[$type]['error']??'Gemini returned an empty response. Try again.'];
+        continue;
+      }
+      $data=$sourceData[$type];
+      $validationError=null;
+      $validated=validateStudyOutput($type,$response,(int)$data['source']['n'],$allowExtended,$validationError,(string)$data['source']['text']);
+      if($validated===null){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'Gemini returned invalid study content after one retry. Please try again.'];
+        continue;
+      }
+      $actualCount=itemCountOf($type,$validated);
+      if($type==='quiz'&&$actualCount!==null&&!lessonHasEnoughQuizQuestions($actualCount)){
+        $results[$type]=[
+          'content'=>null,'cached'=>false,'combined'=>false,
+          'error'=>'This lesson is too short for a quiz. Add more content.',
+        ];
+        continue;
+      }
+      if($actualCount!==null&&$actualCount<(int)$data['source']['n']&&$data['count_mode']!=='auto'){
+        $results[$type]=[
+          'content'=>null,'cached'=>false,'combined'=>false,
+          'error'=>'This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.',
+        ];
+        continue;
+      }
+      $results[$type]=[
+        'content'=>$validated,'cached'=>false,'combined'=>false,
+        'generation_key'=>$data['source']['generation_key'],'n'=>$data['source']['n'],
+        'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'generated')],
+        'warning'=>$data['warning'],'error'=>null,
+      ];
+    }
+  }
+  return $results;
+}
+
+function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,string $token,bool $force,array $wanted,bool $allowExtended,array $countModes):array{
+  $normalTypes=array_values(array_intersect($types,['explanation','quiz','flashcard']));
+  $results=$normalTypes?getOrGenBatch($pdo,$userId,$normalTypes,[$lesson],'',$force,$wanted,$allowExtended,$countModes):[];
+  $missing=[];
+  $counts=[];
+  $sourceText=null;
+
+  foreach($normalTypes as $type){
+    if(($results[$type]['content']??null)!==null||($results[$type]['error']??'')!=='AI is not configured. Add GEMINI_API_KEY to the .env file.')continue;
+    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
+    $minimumWords=($type!=='explanation'&&($countModes[$type]??'fixed')==='auto')?11:50;
+    if($source['word_count']<$minimumWords||!empty($source['count_error']))continue;
+    $missing[]=$type;
+    $counts[$type]=(int)$source['n'];
+    if($sourceText===null)$sourceText=(string)$source['text'];
+    $results[$type]['bundle_source']=$source;
+  }
+
+  if(in_array('microlearning',$types,true)){
+    $microSource=microLessonText($pdo,$userId,$lesson);
+    if(microWordCount($microSource)<=10){
+      $results['microlearning']=['content'=>null,'cached'=>false,'error'=>'We couldn\'t read text from this file.'];
+    }else{
+      $microCapacity=max(1,estimateStudyItemCapacity($microSource));
+      $cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
+      if($cachedUnits!==null&&count($cachedUnits)>$microCapacity)$cachedUnits=null;
+      if($cachedUnits!==null){
+        $match=contentReuseFindBestMatch($pdo,$lesson);
+        $reuse=$match?[
+          'original_lesson_id'=>(int)$match['id'],
+          'original_user_id'=>(int)$match['user_id'],
+          'match_type'=>(string)$match['match_type'],
+          'similarity'=>(float)$match['similarity'],
+        ]:null;
+        $results['microlearning']=[
+          'content'=>$cachedUnits,
+          'cached'=>true,
+          'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>$reuse]],
+          'error'=>null,
+        ];
+      }else{
+        $topic=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id']);
+        if(($topic['match_type']??'')==='similar'){
+          $novel=contentReuseNovelLessonSource($pdo,$lesson,(int)$topic['topic_group_id']);
+          if(trim($novel)!=='')$lesson['_novel_source']=$novel;
+        }
+        $microSource=microLessonText($pdo,$userId,$lesson);
+        if(microWordCount($microSource)<=10){
+          $results['microlearning']=['content'=>null,'cached'=>false,'error'=>'We couldn\'t read text from this file.'];
+        }else{
+          $missing[]='microlearning';
+          $counts['microlearning']=max(1,estimateStudyItemCapacity($microSource));
+          if($sourceText===null)$sourceText=$microSource;
+          $results['microlearning_source']=$microSource;
+          $results['microlearning_lesson']=$lesson;
+        }
+      }
+    }
+  }
+
+  if(!$missing)return $results;
+  if(!$token){
+    foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
+    return $results;
+  }
+
+  $lessonForPrompt=$results['microlearning_lesson']??$lesson;
+  $promptSource=$sourceText??(string)$lesson['raw_text'];
+  [$system,$user]=buildStudyBundlePrompt($missing,$counts,(string)$lessonForPrompt['title'],$promptSource,$allowExtended);
+  if(function_exists('set_time_limit'))set_time_limit(125);
+  $providerError=null;
+  $httpStatus=null;
+  $response=callGemini($system,$user,$token,$providerError,$httpStatus);
+  if($response===null&&$httpStatus!==400){
+    $fallbackAttempted=false;
+    $response=callAiBackup($system,$user,null,$fallbackAttempted);
+    if($response===null&&$fallbackAttempted)$providerError='AI providers are temporarily unavailable. Try again shortly.';
+  }
+  if($response===null){
+    $message=$providerError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
+    foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>$message];
+    return $results;
+  }
+
+  $generated=parseStudyBundleResponse($response,$missing,$counts,$allowExtended);
+  foreach($missing as $type){
+    $result=$generated[$type]??['content'=>null,'error'=>'The AI reply omitted this study output. Please try again.'];
+    if($result['content']!==null&&$type!=='microlearning'){
+      $source=$results[$type]['bundle_source'];
+      $actualCount=itemCountOf($type,(string)$result['content']);
+      if($type==='quiz'&&$actualCount!==null&&!lessonHasEnoughQuizQuestions($actualCount)){
+        $result=['content'=>null,'error'=>'This lesson is too short for a quiz. Add more content.'];
+      }elseif($actualCount!==null&&$actualCount<(int)$source['n']&&($countModes[$type]??'fixed')!=='auto'){
+        $result=[
+          'content'=>null,
+          'error'=>'This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.',
+        ];
+      }else{
+        $result['generation_key']=(string)$source['generation_key'];
+        $result['n']=(int)$source['n'];
+        $result['warning']=$source['truncated']?'Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.':'';
+        $result['source_events']=[contentReuseAiSourceEvent($pdo,$lesson,'generated')];
+      }
+    }elseif($result['content']!==null){
+      $result['source_events']=[['lesson'=>$results['microlearning_lesson']??$lesson,'event'=>'generated','reuse'=>null]];
+    }
+    $results[$type]=array_merge(['cached'=>false],$result);
+  }
+  return $results;
+}
+
+function getCachedOutput(PDO $pdo,int $userId,string $type,array $lessons,int $want=0,bool $allowExtended=false,string $countMode='fixed'):?array{
+  if(!$lessons)return null;
+  $prepared=[];
+  $warnings=[];
+  foreach($lessons as $lesson){
+    $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,$want,$allowExtended,$countMode);
+    $minimumWords=($type!=='explanation'&&$countMode==='auto')?11:50;
+    if($source['word_count']<$minimumWords||!empty($source['count_error']))return null;
+    if($source['truncated'])$warnings[]='Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.';
+    $prepared[]=$source;
+  }
+  $cacheType=studyCacheType($type,$want,$allowExtended,$countMode);
+  $cacheKey=studyOutputCacheKey($lessons,$cacheType);
+  $sharedCacheKey=sharedStudyOutputCacheKey($lessons,$cacheType);
+  if(count($lessons)>1){
+    $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE user_id=? AND cache_key=? AND type=?');
+    $query->execute([$userId,$cacheKey,$type]);
+    $content=$query->fetchColumn();
+    if($content!==false)return['content'=>$content,'cached'=>true,'combined'=>true,'warning'=>implode(' ',$warnings),'error'=>null];
+    $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE cache_key=? AND type=? ORDER BY generated_at DESC LIMIT 1');
+    $query->execute([$sharedCacheKey,$type]);
+    $content=$query->fetchColumn();
+    if($content!==false){
+      storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$lessons,(string)$content);
+      return['content'=>$content,'cached'=>true,'combined'=>true,'warning'=>implode(' ',$warnings),'error'=>null];
+    }
+  }
+
+  $withContent=[];
+  foreach($prepared as $source){
+    $lesson=$source['lesson'];
+    $content=cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode);
+    if($content===null)return null;
+    $lesson['tool_content']=$content;
+    $withContent[]=$lesson;
+  }
+  if(count($withContent)===1)return['content'=>$withContent[0]['tool_content'],'cached'=>true,'combined'=>false,'warning'=>implode(' ',$warnings),'error'=>null];
+  $content=mergeStoredStudyContent($withContent,$type);
+  if($content===null)return null;
+  storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$lessons,$content);
+  storeCombinedStudyOutput($pdo,$userId,$sharedCacheKey,$type,$lessons,$content);
+  return['content'=>$content,'cached'=>true,'combined'=>true,'warning'=>implode(' ',$warnings),'error'=>null];
+}
+
+$outputResults=[];$outputErrors=[];$outputWarnings=[];$wasCached=false;$saveSuccess='';$microlearningStatus='';
+// Unsaved generated outputs are cleared automatically after 1 minute.
+$pendingTtl=60;
+$expiredNotice='';
+foreach(($_SESSION['pending_study_outputs']??[]) as $pendingKey=>$pendingItem){
+  if(!is_array($pendingItem)||time()-(int)($pendingItem['created_at']??0)>=$pendingTtl){
+    unset($_SESSION['pending_study_outputs'][$pendingKey]);
+    $expiredNotice='Your generated outputs were cleared because they were not saved within 1 minute. Generate them again to save.';
+  }
+}
+if($_SERVER['REQUEST_METHOD']==='POST'){
+  $action=$_POST['action']??'generate';
+  if($action==='save_outputs'){
+    $postedTab=$_POST['tab']??$selectedType;
+    $selectedType=is_string($postedTab)&&in_array($postedTab,$outputTypes,true)?$postedTab:'explanation';
+  }else{
+    $selectedType=$selectedTypes[0]??'explanation';
+  }
+  if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){
+    $outputErrors[$selectedType]='Your session expired. Reload the page and try again.';
+  }elseif(!$selectedLessons){
+    $outputErrors[$selectedType]='Choose a lesson that belongs to your account.';
+  }elseif($action==='save_outputs'){
+    $pendingLesson=$selectedLessons[0];
+    $pendingSource=storedLessonSource($pdo,(int)$uid,$pendingLesson);
+    $postedTokens=$_POST['pending_tokens']??[];
+    $pendingToSave=[];
+    if(!is_array($postedTokens)){
+      $outputErrors[$selectedType]='The generated outputs could not be verified. Reload and try again.';
+    }else{
+      foreach($outputTypes as $type){
+        $pending=$_SESSION['pending_study_outputs'][$type]??null;
+        $pendingValidationError=null;
+        if(!is_array($pending)||!$pending||(int)$pending['lesson_id']!==(int)$pendingLesson['id']||$pending['type']!==$type||
+          !hash_equals((string)$pending['content_hash'],(string)$pendingLesson['content_hash'])||
+          (int)$pending['source_version']!==(int)$pendingLesson['version']||
+          empty($pending['generation_key'])||
+          validateStudyOutput($type,(string)($pending['content']??''),(int)($pending['n']??($wanted[$type]??0)),!empty($pending['allow_extended']),$pendingValidationError,$pendingSource)===null){
+          continue;
+        }
+        $token=$postedTokens[$type]??'';
+        if(!is_string($token)||!hash_equals((string)$pending['token'],$token)){
+          $outputErrors[$selectedType]='One or more generated outputs are no longer available to save. Generate them again.';
+          $pendingToSave=[];
+          break;
+        }
+        $pendingToSave[$type]=$pending;
+      }
+      if(!isset($outputErrors[$selectedType])&&!$pendingToSave){
+        $outputErrors[$selectedType]='There are no new generated outputs to save.';
+      }elseif(!isset($outputErrors[$selectedType])){
+        try{
+          $pdo->beginTransaction();
+          $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
+          foreach($pendingToSave as $type=>$pending){
+            $save->execute([(int)$pendingLesson['id'],$type,$pending['content'],$pending['content_hash'],(int)$pending['source_version'],$pending['generation_key']]);
+          }
+          $pdo->commit();
+          foreach(array_keys($pendingToSave) as $type)unset($_SESSION['pending_study_outputs'][$type]);
+          $openTab=array_key_first($pendingToSave)?:'explanation';
+          header('Location: study.php?lesson_id='.(int)$pendingLesson['id'].'&tab='.urlencode($openTab).'&saved=1');
+          exit;
+        }catch(Throwable $error){
+          if($pdo->inTransaction())$pdo->rollBack();
+          throw $error;
+        }
+      }
+    }
+  }elseif(!$selectedTypes){
+    $outputErrors['selection']='Choose at least one study output.';
+  }else{
+    $force=!empty($_POST['force_regenerate']);
+    if(function_exists('set_time_limit'))set_time_limit(125*max(1,count($selectedTypes)*count($selectedLessons)));
+    $typesToGenerate=array_values(array_intersect($selectedTypes,$outputTypes));
+    foreach($typesToGenerate as $type)unset($_SESSION['pending_study_outputs'][$type]);
+    if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
+    $newPendingOutputs=[];
+    $bundleResults=null;
+    if(count($selectedTypes)>1&&count($selectedLessons)===1){
+      $bundleResults=getOrGenStudyBundle($pdo,(int)$uid,$selectedTypes,$selectedLessons[0],$AI_KEY,$force,$wanted,$allowExtended,$countModes);
+      $batchResults=array_intersect_key($bundleResults,array_flip($typesToGenerate));
+    }else{
+      $batchResults=$typesToGenerate?getOrGenBatch($pdo,(int)$uid,$typesToGenerate,$selectedLessons,$AI_KEY,$force,$wanted,$allowExtended,$countModes):[];
+    }
+    foreach($typesToGenerate as $type){
+      $res=$batchResults[$type];
+      logActivity($pdo,(int)$uid,$type,!empty($res['cached'])?'cache':'ai',empty($res['error'])?'ok':'error',$res['error']??null);
+      if($res['content']!==null){
+        foreach(($res['source_events']??[]) as $sourceEvent){
+          if(!isset($sourceEvent['lesson']))continue;
+          contentReuseRecordLessonEvent($pdo,$sourceEvent['lesson'],$type,$sourceEvent['event'],$sourceEvent['reuse']??null);
+        }
+        if(count($selectedLessons)>1){
+          $combinedToolId=null;
+          if(!empty($res['cache_key'])){
+            $combinedIdQuery=$pdo->prepare('SELECT id FROM combined_study_tools WHERE user_id=? AND cache_key=? AND type=?');
+            $combinedIdQuery->execute([(int)$uid,(string)$res['cache_key'],$type]);
+            $storedCombinedId=$combinedIdQuery->fetchColumn();
+            if($storedCombinedId!==false)$combinedToolId=(int)$storedCombinedId;
+          }
+          contentReuseRecordMixedEvent($pdo,(int)$uid,$selectedLessons,$res['source_events']??[],$combinedToolId);
+        }
+        $outputResults[$type]=$res['content'];
+        if(!empty($res['warning']))$outputWarnings[$type]=$res['warning'];
+        if(!$res['cached']){
+          $newPendingOutputs[$type]=[
+            'token'=>bin2hex(random_bytes(24)),
+            'lesson_id'=>(int)$lesson['id'],
+            'type'=>$type,
+            'content_hash'=>(string)$lesson['content_hash'],
+            'source_version'=>(int)$lesson['version'],
+            'generation_key'=>(string)($res['generation_key']??studyGenerationKey($type,(int)($wanted[$type]??0),$allowExtended,(int)($wanted[$type]??0),$countModes[$type]??'fixed')),
+            'n'=>(int)($res['n']??($wanted[$type]??0)),
+            'allow_extended'=>$allowExtended,
+            'content'=>$res['content'],
+            'created_at'=>time(),
+          ];
+        }
+      }
+      if(!empty($res['error']))$outputErrors[$type]=$res['error'];
+      $wasCached=$wasCached||$res['cached'];
+    }
+    if($bundleResults!==null&&in_array('microlearning',$selectedTypes,true)){
+      $res=$bundleResults['microlearning']??['content'=>null,'cached'=>false,'error'=>'Microlearning was not generated. Please try again.'];
+      logActivity($pdo,(int)$uid,'microlearning',!empty($res['cached'])?'cache':'ai',empty($res['error'])?'ok':'error',$res['error']??null);
+      if($res['content']!==null){
+        foreach(($res['source_events']??[]) as $sourceEvent){
+          if(isset($sourceEvent['lesson']))contentReuseRecordLessonEvent($pdo,$sourceEvent['lesson'],'microlearning',$sourceEvent['event'],$sourceEvent['reuse']??null);
+        }
+        if(empty($res['cached'])){
+          $microLesson=$res['source_events'][0]['lesson']??$selectedLessons[0];
+          microSave($pdo,$microLesson,$res['content'],'auto');
+          if($force)microResetProgress($pdo,(int)$uid,$microLesson,count($res['content']),'auto');
+          $microlearningStatus='Generated and saved';
+        }else{
+          $microlearningStatus='Saved units reused';
+        }
+      }
+      if(!empty($res['error']))$outputErrors['microlearning']=$res['error'];
+      $wasCached=$wasCached||!empty($res['cached']);
+    }elseif(in_array('microlearning',$selectedTypes,true)){
+      if(count($selectedLessons)!==1){
+        $outputErrors['microlearning']='Generate Microlearning for one lesson at a time.';
+      }else{
+        $microLesson=$selectedLessons[0];
+        $microSource=microLessonText($pdo,(int)$uid,$microLesson);
+        if(microWordCount($microSource)<=10){
+          $outputErrors['microlearning']='We couldn\'t read text from this file.';
+        }else{
+          $microCapacity=max(1,estimateStudyItemCapacity($microSource));
+          $cachedMicroUnits=$force?null:microLoad($pdo,$microLesson,null,'auto');
+          if($cachedMicroUnits!==null&&count($cachedMicroUnits)>$microCapacity)$cachedMicroUnits=null;
+          if(!$force&&$cachedMicroUnits!==null){
+            $match=contentReuseFindBestMatch($pdo,$microLesson);
+            $reuse=$match?[
+              'original_lesson_id'=>(int)$match['id'],
+              'original_user_id'=>(int)$match['user_id'],
+              'match_type'=>(string)$match['match_type'],
+              'similarity'=>(float)$match['similarity'],
+            ]:null;
+            contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','reused',$reuse);
+            logActivity($pdo,(int)$uid,'microlearning','cache');
+            $microlearningStatus='Saved units reused';
+            $wasCached=true;
+          }elseif(!$AI_KEY){
+            $outputErrors['microlearning']='AI is not configured. Add GEMINI_API_KEY to the .env file.';
+          }else{
+            $topic=contentReuseEnsureTopicGroup($pdo,(int)$microLesson['id']);
+            if(($topic['match_type']??'')==='similar'){
+              $novel=contentReuseNovelLessonSource($pdo,$microLesson,(int)$topic['topic_group_id']);
+              if(trim($novel)!=='')$microLesson['_novel_source']=$novel;
+            }
+            $generationError=null;
+            $generated=microGenerate($pdo,(int)$uid,$microLesson,$AI_KEY,$generationError,null,'auto');
+            logActivity($pdo,(int)$uid,'microlearning','ai',$generated===null?'error':'ok',$generationError);
+            if($generated===null){
+              $outputErrors['microlearning']=$generationError??'AI could not generate the units. Try again.';
+            }else{
+              microSave($pdo,$microLesson,$generated,'auto');
+              contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','generated');
+              if($force)microResetProgress($pdo,(int)$uid,$microLesson,count($generated),'auto');
+              $microlearningStatus='Generated and saved';
+            }
+          }
+        }
+      }
+    }
+    if(session_status()!==PHP_SESSION_ACTIVE&&!session_start()){
+      throw new RuntimeException('Could not restore the session after generating study content.');
+    }
+    foreach($newPendingOutputs as $type=>$pending)$_SESSION['pending_study_outputs'][$type]=$pending;
+  }
+}elseif($selectedLessons){
+  if(isset($_GET['saved']))$saveSuccess='Generated study outputs saved to the '.$lesson['subject_name'].' subject.';
+  foreach(array_intersect($selectedTypes,$outputTypes) as $type){
+    $pending=$_SESSION['pending_study_outputs'][$type]??null;
+    if(is_array($pending)&&(int)$pending['lesson_id']===$lesson_id&&$pending['type']===$type&&
+      hash_equals((string)$pending['content_hash'],(string)$lesson['content_hash'])&&
+      (int)$pending['source_version']===(int)$lesson['version']){
+      $outputResults[$type]=$pending['content'];
+    }else{
+      $res=getCachedOutput($pdo,$uid,$type,$selectedLessons,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
+      if($res){$outputResults[$type]=$res['content'];if(!empty($res['warning']))$outputWarnings[$type]=$res['warning'];$wasCached=true;}
+    }
+  }
+}
+foreach($outputTypes as $type){
+  if($_SERVER['REQUEST_METHOD']==='POST'&&!in_array($type,$selectedTypes,true))continue;
+  if($selectedLessons&&!isset($outputResults[$type])&&!isset($outputErrors[$type])){
+    $res=getCachedOutput($pdo,$uid,$type,$selectedLessons,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
+    if($res){$outputResults[$type]=$res['content'];if(!empty($res['warning']))$outputWarnings[$type]=$res['warning'];$wasCached=true;}
+  }
+}
+$quizQs=isset($outputResults['quiz'])?parseQuiz($outputResults['quiz']):[];
+$flashcards=isset($outputResults['flashcard'])?parseFC($outputResults['flashcard']):[];
+if ($quizQs && count($quizQs) < 5) {
+  $outputErrors['quiz']='This lesson is too short for a quiz. Add more content.';
+}
+$pendingSaveTypes=[];
+if($lesson){
+  foreach($outputTypes as $type){
+    $pending=$_SESSION['pending_study_outputs'][$type]??null;
+    if(is_array($pending)&&(int)$pending['lesson_id']===$lesson_id&&$pending['type']===$type&&
+      hash_equals((string)$pending['content_hash'],(string)$lesson['content_hash'])&&
+      (int)$pending['source_version']===(int)$lesson['version']){
+      $pendingSaveTypes[$type]=$pending;
+    }
+  }
+}
+
+$showStatus=$_SERVER['REQUEST_METHOD']==='POST'||!empty($pendingSaveTypes);
+$outputLabels=['explanation'=>'Summary','microlearning'=>'Microlearning','quiz'=>'Quiz','flashcard'=>'Flashcards'];
+$selectedOutputLabels=[];
+foreach($outputLabels as $type=>$label){
+  if(in_array($type,$selectedTypes,true))$selectedOutputLabels[]=$label;
+}
+
+$pageTitle='AI Tools – StudiMate';
+$topbarTitle='AI Tools';
+include __DIR__ . '/../includes/header.php';
+include __DIR__ . '/../includes/sidebar.php';
+?>
+<?php ob_start();?>
+  <div class="card ai-picker-card">
+    <div class="card-header"><h3>LESSON</h3></div>
+    <div class="card-body">
+      <?php if(!$lessonList):?>
+      <p class="text-sm text-muted">Add a lesson before requesting study tools.</p>
+      <?php else:?>
+      <label for="lessonSelect" class="sr-only">Lesson</label>
+      <select id="lessonSelect" class="form-control ai-lesson-select" onchange="window.location.href='ai_tools.php?lesson_id='+encodeURIComponent(this.value)+'&tab=<?=htmlspecialchars($selectedType,ENT_QUOTES)?>'">
+        <?php $currentSubject='';foreach($lessonList as $option):?>
+        <?php if($currentSubject!==$option['subject_name']):?>
+        <?php if($currentSubject!=='')echo '</optgroup>'; $currentSubject=$option['subject_name'];?>
+        <optgroup label="<?=htmlspecialchars($currentSubject)?>">
+        <?php endif;?>
+          <option value="<?=(int)$option['id']?>" <?=(int)$option['id']===$lesson_id?'selected':''?>><?=htmlspecialchars($option['title'])?></option>
+        <?php endforeach;if($currentSubject!=='')echo '</optgroup>';?>
+      </select>
+      <?php if($lesson):?>
+      <div class="ai-lesson-context">Subject: <?=htmlspecialchars($lesson['subject_name'])?></div>
+      <?php endif;?>
+      <?php endif;?>
+    </div>
+  </div>
+<?php $aiLessonPicker=ob_get_clean();ob_start();?>
+  <?php if($lessonList):?>
+  <form method="POST" id="aiGenerationForm" class="ai-generation-form">
+        <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+        <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
+    <div class="ai-generation-layout">
+      <div class="ai-generation-left">
+        <?=$aiLessonPicker?>
+        <section class="card ai-generator-card">
+          <div class="card-header"><h3>STUDY OUTPUT</h3></div>
+          <div class="card-body">
+            <div class="output-picker ai-output-picker" role="group" aria-label="Study outputs">
+              <?php foreach([
+                'explanation'=>['Summary','fa-align-left','Key ideas of the lesson in a short read.'],
+                'microlearning'=>['Microlearning','fa-bolt','Create short interactive units for this lesson.'],
+                'quiz'=>['Quiz','fa-question-circle','Choose how many questions to generate.'],
+                'flashcard'=>['Flashcards','fa-clone','Choose how many cards to generate.'],
+              ] as $type=>$option):?>
+              <label class="ai-output-option">
+                <input type="checkbox" name="types[]" value="<?=$type?>" <?=in_array($type,$selectedTypes,true)?'checked':''?>>
+                <span class="ai-output-icon"><i class="fas <?=$option[1]?>" aria-hidden="true"></i></span>
+                <span class="ai-output-title"><?=htmlspecialchars($option[0])?></span>
+                <span class="ai-output-description"><?=htmlspecialchars($option[2])?></span>
+              </label>
+              <?php endforeach;?>
+            </div>
+          </div>
+        </section>
+      </div>
+      <aside class="card ai-ready-card">
+        <div class="card-header"><h3>Ready to generate</h3></div>
+        <div class="card-body">
+          <div class="ai-ready-row">
+            <span>Lesson</span>
+            <strong><?=htmlspecialchars($lesson['title']??'Select a lesson')?></strong>
+          </div>
+          <div class="ai-ready-row">
+            <span>Outputs</span>
+            <strong data-ai-output-summary><?=htmlspecialchars(implode(', ',$selectedOutputLabels)?:'None selected')?></strong>
+          </div>
+          <?php if($selectedLessons):?>
+          <label class="text-sm ai-fresh-label"><input type="checkbox" name="force_regenerate" value="1"> Generate a fresh version</label>
+          <button type="submit" class="btn btn-primary ai-generate-button"><i class="fas fa-play" aria-hidden="true"></i> Generate</button>
+          <div class="text-sm text-muted" data-ai-progress role="status" aria-live="polite" hidden style="margin-top:10px"></div>
+          <?php endif;?>
+        </div>
+      </aside>
+    </div>
+  </form>
+  <?php else:?>
+  <?=$aiLessonPicker?>
+  <?php endif;?>
+
+  <?php if($selectedLessons):?>
+  <?php if($saveSuccess):?><div class="alert alert-success"><i class="fas fa-check-circle"></i><?=htmlspecialchars($saveSuccess)?></div><?php endif;?>
+  <?php if($expiredNotice):?><div class="alert alert-warning"><i class="fas fa-clock"></i><?=htmlspecialchars($expiredNotice)?></div><?php endif;?>
+  <?php if(isset($outputErrors['selection'])):?><div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i><?=htmlspecialchars($outputErrors['selection'])?></div><?php endif;?>
+  <?php if($showStatus):?>
+  <div class="card mb-4 ai-status-card">
+    <div class="card-header"><h3>Generated study tools</h3></div>
+    <div class="card-body">
+      <p class="text-sm text-muted" style="margin:0 0 14px">New summary, quiz, and flashcard outputs must be saved within 1 minute. Microlearning units are saved automatically.</p>
+      <?php foreach(['explanation'=>['Summary','fa-file-alt'],'quiz'=>['Quiz','fa-question-circle'],'flashcard'=>['Flashcards','fa-clone']] as $type=>$meta):
+        if(!in_array($type,$selectedTypes,true)&&!isset($outputErrors[$type])&&!isset($pendingSaveTypes[$type]))continue;
+        $itemCount=$type==='quiz'?count($quizQs):($type==='flashcard'?count($flashcards):0);
+        $itemLabel=$itemCount?' · '.$itemCount.' '.($type==='quiz'?'questions':'cards'):'';
+        $isPending=isset($pendingSaveTypes[$type]);
+        $isSaved=isset($outputResults[$type])&&!$isPending;
+      ?>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+        <div>
+          <strong class="text-sm"><i class="fas <?=$meta[1]?>"></i> <?=$meta[0]?></strong>
+          <?php if(isset($outputErrors[$type])):?>
+          <div class="text-sm" style="color:var(--danger)"><?=htmlspecialchars($outputErrors[$type])?></div>
+          <?php elseif($isPending):?>
+          <div class="text-sm text-muted">Generated<?=htmlspecialchars($itemLabel)?> · not saved yet</div>
+          <?php elseif($isSaved):?>
+          <div class="text-sm text-muted">Saved<?=htmlspecialchars($itemLabel)?></div>
+          <?php else:?>
+          <div class="text-sm text-muted">Not generated yet</div>
+          <?php endif;?>
+          <?php if(isset($outputWarnings[$type])):?>
+          <div class="text-sm text-muted"><?=htmlspecialchars($outputWarnings[$type])?></div>
+          <?php endif;?>
+        </div>
+        <?php if($isSaved&&count($selectedLessons)===1):?>
+        <a class="btn btn-outline btn-pill btn-sm" style="width:auto" href="study.php?lesson_id=<?=(int)$lesson_id?>&tab=<?=$type?>">Open in Study</a>
+        <?php endif;?>
+      </div>
+      <?php endforeach;?>
+      <?php if(in_array('microlearning',$selectedTypes,true)):?>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
+        <div>
+          <strong class="text-sm"><i class="fas fa-bolt"></i> Microlearning</strong>
+          <?php if(isset($outputErrors['microlearning'])):?>
+          <div class="text-sm" style="color:var(--danger)"><?=htmlspecialchars($outputErrors['microlearning'])?></div>
+          <?php else:?>
+          <div class="text-sm text-muted"><?=htmlspecialchars($microlearningStatus?:'Not generated yet')?></div>
+          <?php endif;?>
+        </div>
+        <?php if($microlearningStatus!==''&&!isset($outputErrors['microlearning'])):?>
+        <a class="btn btn-outline btn-pill btn-sm" style="width:auto" href="study.php?lesson_id=<?=(int)$lesson_id?>&amp;tab=microlearning&amp;open=1">Open in Study</a>
+        <?php endif;?>
+      </div>
+      <?php endif;?>
+    </div>
+  </div>
+  <?php endif;?>
+  <?php if($pendingSaveTypes):?>
+  <form method="POST" class="mb-4" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+    <input type="hidden" name="action" value="save_outputs">
+    <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
+    <input type="hidden" name="tab" value="<?=htmlspecialchars($selectedType)?>">
+    <?php foreach($pendingSaveTypes as $type=>$pending):?>
+    <input type="hidden" name="pending_tokens[<?=htmlspecialchars($type)?>]" value="<?=htmlspecialchars($pending['token'])?>">
+    <?php endforeach;?>
+    <button type="submit" class="btn btn-primary btn-pill btn-sm" style="width:auto">
+      <i class="fas fa-save"></i> Save to Subject
+    </button>
+    <span class="text-sm text-muted" style="margin-left:8px">Saves the generated outputs, then opens them in the Study page.</span>
+  </form>
+  <?php endif;?>
+  <?php endif;?>
+<?php $aiMainContent=ob_get_clean();ob_start();?>
+  <div class="ai-tools-title">
+    <div class="ai-tools-title-heading"><?=$selectedLessons?'AI Study Tools':'AI Tools'?></div>
+    <?php if($selectedLessons):?>
+    <div class="ai-tools-title-context">Turn a lesson into a summary, Microlearning units, a quiz, or flashcards.</div>
+    <?php endif;?>
+    <div class="ai-tools-disclaimer" role="note"><i class="fas fa-info-circle" aria-hidden="true"></i><span>AI-generated content may contain mistakes. Please verify important information.</span></div>
+  </div>
+<?php
+$aiToolsBanner=ob_get_clean();
+renderModulePageLayout([
+  'banner'=>$aiToolsBanner,
+  'content'=>$aiMainContent,
+],'ai-tools-page');
+?>
+
+<?php
+$extraJs='document.querySelectorAll(".ai-output-option input").forEach(function(input){input.addEventListener("change",function(){var selected=Array.from(document.querySelectorAll(".ai-output-option input:checked")).map(function(item){return item.parentElement.querySelector(".ai-output-title").textContent.trim();});var outputSummary=document.querySelector("[data-ai-output-summary]");if(outputSummary)outputSummary.textContent=selected.join(", ")||"None selected";});});(function(){var form=document.getElementById("aiGenerationForm");if(!form)return;form.addEventListener("submit",async function(event){event.preventDefault();var button=form.querySelector("button[type=submit]");var status=form.querySelector("[data-ai-progress]");var stages=["Reading your lesson...","Writing study materials...","Checking answers...","Finishing up..."];var index=0;if(status){status.hidden=false;status.textContent=stages[index];}if(button)button.disabled=true;var timer=setInterval(function(){index=(index+1)%stages.length;if(status)status.textContent=stages[index];},3500);try{var response=await fetch(form.action||window.location.href,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}});var html=await response.text();if(!response.ok)throw new Error("Generation request failed ("+response.status+").");clearInterval(timer);document.open();document.write(html);document.close();}catch(error){clearInterval(timer);if(button)button.disabled=false;if(status)status.textContent=error.message||"Generation failed. Please try again.";}});})();';
+if(!empty($pendingSaveTypes)){
+  $extraJs.="setTimeout(function(){window.location.href='ai_tools.php?lesson_id=".(int)$lesson_id."';},".(($pendingTtl+2)*1000).");";
+}
+include __DIR__ . '/../includes/footer.php';
+?>

@@ -2,9 +2,15 @@
 function isActive($pages){return in_array(basename($_SERVER['PHP_SELF']),(array)$pages)?'active':'';}
 $_initial = strtoupper(substr($_SESSION['user_name']??'S',0,1));
 $_isSubjectsPage = basename($_SERVER['PHP_SELF']) === 'subjects.php';
+$_feedbackCsrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
+$_SESSION['csrf_token']=$_feedbackCsrfToken;
 $_notifCount = 0;
 $_notifItems = [];
+$_sidebarSubjects = [];
 if(isset($pdo,$_SESSION['user_id'])){
+  $sidebarSubjectQuery=$pdo->prepare('SELECT id,subject_name,color FROM subjects WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 5');
+  $sidebarSubjectQuery->execute([$_SESSION['user_id']]);
+  $_sidebarSubjects=$sidebarSubjectQuery->fetchAll();
   $nc=$pdo->prepare("
     SELECT COUNT(DISTINCT rs.lesson_id)
     FROM review_schedule rs
@@ -57,48 +63,74 @@ if(isset($pdo,$_SESSION['user_id'])){
 
   <nav class="sidebar-nav">
     <div class="nav-item">
-      <a href="<?=$base??''?>dashboard.php" class="<?=isActive('dashboard.php')?>">
+      <a href="<?=$base??''?>student/dashboard.php" class="<?=isActive('dashboard.php')?>">
         <i class="fas fa-th-large"></i> Dashboard
         <?php if(isActive('dashboard.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
-      <a href="<?=$base??''?>modules/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>">
-        <i class="fas fa-book-open"></i> Subjects
+      <a href="<?=$base??''?>student/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>">
+        <i class="fas fa-book-open"></i> Courses
         <?php if(isActive(['subjects.php','lessons.php','study.php'])==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
-      <a href="<?=$base??''?>modules/ai_tools.php" class="<?=isActive('ai_tools.php')?>">
+      <a href="<?=$base??''?>student/ai_tools.php" class="<?=isActive('ai_tools.php')?>">
         <i class="fas fa-magic"></i> AI Tools
         <?php if(isActive('ai_tools.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
-      <a href="<?=$base??''?>modules/micro.php" class="<?=isActive('micro.php')?>">
-        <i class="fas fa-bolt"></i> Microlearning
-        <?php if(isActive('micro.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
-      </a>
-    </div>
-    <div class="nav-item">
-      <a href="<?=$base??''?>modules/schedule.php" class="<?=isActive('schedule.php')?>">
+      <a href="<?=$base??''?>student/schedule.php" class="<?=isActive('schedule.php')?>">
         <i class="fas fa-calendar-alt"></i> Schedule
         <?php if(isActive('schedule.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
-      <a href="<?=$base??''?>modules/progress.php" class="<?=isActive(['progress.php','recommendations.php'])?>">
+      <a href="<?=$base??''?>student/progress.php" class="<?=isActive(['progress.php','recommendations.php'])?>">
         <i class="fas fa-chart-bar"></i> Analytics
         <?php if(isActive(['progress.php','recommendations.php'])==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
-      <a href="<?=$base??''?>modules/profile.php" class="<?=isActive('profile.php')?>">
+      <a href="<?=$base??''?>student/profile.php" class="<?=isActive('profile.php')?>">
         <i class="fas fa-user"></i> Profile
         <?php if(isActive('profile.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
+    <section class="sidebar-subjects" aria-labelledby="sidebarCoursesTitle">
+      <div class="sidebar-subjects-heading">
+        <span id="sidebarCoursesTitle">My courses</span>
+        <a class="sidebar-subjects-add" href="<?=$base??''?>student/subjects.php?add=1" aria-label="Add course" title="Add course">
+          <i class="fas fa-plus" aria-hidden="true"></i>
+        </a>
+      </div>
+      <div class="sidebar-subject-list">
+        <?php if($_sidebarSubjects):?>
+          <?php foreach($_sidebarSubjects as $_sidebarSubject):
+            $_sidebarSubjectColor=preg_match('/^#[0-9A-Fa-f]{6}$/',(string)$_sidebarSubject['color'])?(string)$_sidebarSubject['color']:'#7054EB';?>
+          <a class="sidebar-subject-item" href="<?=$base??''?>student/lessons.php?subject_id=<?=(int)$_sidebarSubject['id']?>" title="<?=htmlspecialchars($_sidebarSubject['subject_name'],ENT_QUOTES)?>">
+            <span class="sidebar-subject-dot" style="--sidebar-subject-color:<?=$_sidebarSubjectColor?>" aria-hidden="true"></span>
+            <span><?=htmlspecialchars($_sidebarSubject['subject_name'])?></span>
+          </a>
+          <?php endforeach;?>
+        <?php else:?>
+          <a class="sidebar-subject-empty" href="<?=$base??''?>student/subjects.php?add=1">
+            <i class="fas fa-plus" aria-hidden="true"></i> Add your first course
+          </a>
+        <?php endif;?>
+      </div>
+    </section>
   </nav>
+
+  <div class="sidebar-utility-links" aria-label="More options">
+    <a href="<?=$base??''?>student/settings.php" class="<?=isActive('settings.php')?>"<?=isActive('settings.php')==='active'?' aria-current="page"':''?>>
+      <i class="fas fa-cog" aria-hidden="true"></i> Settings
+    </a>
+    <button type="button" data-feedback-open aria-haspopup="dialog" aria-controls="feedbackFormDialog">
+      <i class="far fa-comment-alt" aria-hidden="true"></i> Feedback
+    </button>
+  </div>
 
   <div class="sidebar-user">
     <div class="s-avatar"><?=htmlspecialchars($_initial)?></div>
@@ -108,9 +140,11 @@ if(isset($pdo,$_SESSION['user_id'])){
     </div>
   </div>
   <div class="sidebar-logout">
-    <a href="<?=$base??''?>logout.php" data-logout-confirm><i class="fas fa-sign-out-alt"></i> Log out</a>
+    <a href="<?=$base??''?>auth/logout.php" data-logout-confirm><i class="fas fa-sign-out-alt"></i> Log out</a>
   </div>
 </aside>
+
+<?php include __DIR__ . '/feedback_modal.php';?>
 
 <button type="button" class="sidebar-overlay" id="sidebarOverlay" aria-label="Close navigation menu" tabindex="-1"></button>
 
@@ -120,11 +154,16 @@ if(isset($pdo,$_SESSION['user_id'])){
   <button type="button" class="hamburger" id="sidebarToggle" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false">
     <i class="fas fa-bars" aria-hidden="true"></i>
   </button>
+  <div class="topbar-heading">
   <?php if($_isSubjectsPage):?>
-  <span class="topbar-title">Subjects</span>
+  <span class="topbar-title">Courses</span>
   <?php else:?>
   <span class="topbar-title"><?=$topbarTitle??'Dashboard'?></span>
   <?php endif;?>
+  <?php if(!empty($topbarDescription)):?>
+  <span class="topbar-description"><?=htmlspecialchars($topbarDescription,ENT_QUOTES,'UTF-8')?></span>
+  <?php endif;?>
+  </div>
   </div>
   <div class="topbar-right">
     <button type="button" class="topbar-icon-btn topbar-theme-toggle theme-toggle" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
@@ -138,7 +177,7 @@ if(isset($pdo,$_SESSION['user_id'])){
       <section class="notification-panel" id="notificationsPanel" data-notification-panel aria-labelledby="notificationsTitle" hidden>
         <div class="notification-panel-header">
           <h2 id="notificationsTitle">Notifications</h2>
-          <a href="<?=$base??''?>modules/schedule.php">See all</a>
+          <a href="<?=$base??''?>student/schedule.php">See all</a>
         </div>
         <div class="notification-panel-section">
           <span>Due reviews</span>
@@ -148,7 +187,7 @@ if(isset($pdo,$_SESSION['user_id'])){
           <?php if($_notifItems):?>
           <?php foreach($_notifItems as $_notification):
             $_overdue=strtotime($_notification['due_date'])<strtotime('today');?>
-          <a class="notification-item" href="<?=$base??''?>modules/study.php?lesson_id=<?=(int)$_notification['lesson_id']?>&amp;tab=explanation">
+          <a class="notification-item" href="<?=$base??''?>student/study.php?lesson_id=<?=(int)$_notification['lesson_id']?>&amp;tab=explanation">
             <span class="notification-item-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
             <span class="notification-item-copy">
               <strong><?=htmlspecialchars($_notification['title'])?></strong>
@@ -165,10 +204,10 @@ if(isset($pdo,$_SESSION['user_id'])){
           </div>
           <?php endif;?>
         </div>
-        <a class="notification-panel-footer" href="<?=$base??''?>modules/schedule.php">Open review schedule</a>
+        <a class="notification-panel-footer" href="<?=$base??''?>student/schedule.php">Open review schedule</a>
       </section>
     </div>
-    <a href="<?=$base??''?>modules/profile.php" class="topbar-avatar" title="Profile">
+    <a href="<?=$base??''?>student/profile.php" class="topbar-avatar" title="Profile">
       <?=htmlspecialchars($_initial)?>
     </a>
   </div>

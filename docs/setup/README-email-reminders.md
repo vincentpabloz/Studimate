@@ -10,7 +10,7 @@
        php cron/send_reminders.php --dry-run
    Then for real:
        php cron/send_reminders.php
-5. Schedule it daily.
+5. Schedule it daily. It sends a heads-up the day before a review and again on its due date, without repeating for overdue reviews.
    - XAMPP/Windows Task Scheduler: Program `C:\xampp\php\php.exe`,
      Arguments `C:\xampp\htdocs\studimate-main\cron\send_reminders.php`,
      Start in `C:\xampp\htdocs\studimate-main`, trigger daily at 12:00 AM (midnight).

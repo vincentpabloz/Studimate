@@ -6,6 +6,16 @@
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
     RewriteRule ^sitemap\.xml$ sitemap.php [END]
     RewriteRule ^(?:vendor|config|database|classes|includes|cron|uploads)(?:/|$) - [F,NC,L]
+
+    # Backward-compatible routes after the modules pages were organized
+    RewriteRule ^modules/(download_document|feedback_api|quiz_status|report_study_item|save_micro|save_quiz|upload_document)\.php$ student/actions/$1.php [END,NC]
+    RewriteRule ^modules/(dashboard|ai_tools|evaluate|lessons|micro|profile|progress|recommendations|schedule|study|subjects)\.php$ student/$1.php [END,NC]
+    RewriteRule ^modules/(admin|admin_activity|admin_attempt_progress|admin_content_reuse|admin_course_progress|admin_feedback|admin_health|admin_lessons|admin_profile|admin_trends|admin_users)\.php$ admin/$1.php [END,NC]
+    RewriteRule ^modules/(change_temporary_password|forgot_password|logout|register|reset_password|unsubscribe)\.php$ auth/$1.php [END,NC]
+
+    RewriteRule ^(change_temporary_password|forgot_password|logout|register|reset_password|unsubscribe)\.php$ auth/$1.php [END,NC]
+    RewriteRule ^(dashboard|ai_tools|evaluate|lessons|micro|profile|progress|recommendations|schedule|study|subjects)\.php$ student/$1.php [END,NC]
+    RewriteRule ^(admin|admin_activity|admin_attempt_progress|admin_content_reuse|admin_course_progress|admin_feedback|admin_health|admin_lessons|admin_profile|admin_trends|admin_users)\.php$ admin/$1.php [END,NC]
 </IfModule>
 
 <FilesMatch "^\.env$">

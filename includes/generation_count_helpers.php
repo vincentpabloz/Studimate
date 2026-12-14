@@ -12,3 +12,8 @@ function estimateStudyItemCapacity(string $text): int
     }
     return min(25, max(1, intdiv($count, 25)));
 }
+
+function lessonHasEnoughQuizQuestions(int $questionCount): bool
+{
+    return $questionCount >= 3;
+}

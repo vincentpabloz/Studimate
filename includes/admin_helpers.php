@@ -32,7 +32,7 @@ function requireAdmin(PDO $pdo): int
         http_response_code(403);
         echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Access denied</title><link rel="stylesheet" href="../assets/css/style.css?v=' . filemtime(__DIR__ . '/../assets/css/style.css') . '"></head>'
             . '<body><div class="auth-page"><div class="auth-card" style="max-width:420px;text-align:center"><h2>Administrator access only</h2>'
-            . '<p>Your account does not have permission to open this page.</p><p><a href="../dashboard.php">Back to dashboard</a></p></div></div></body></html>';
+            . '<p>Your account does not have permission to open this page.</p><p><a href="../student/dashboard.php">Back to dashboard</a></p></div></div></body></html>';
         exit;
     }
     return (int)$_SESSION['user_id'];
@@ -132,7 +132,7 @@ function adminReminderStatus(PDO $pdo): array
         $out['students'] = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'student' AND is_active = 1")->fetchColumn();
         $out['opted_in'] = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'student' AND is_active = 1 AND notif_reviews = 1")->fetchColumn();
         $out['due_now'] = (int)$pdo->query("SELECT COUNT(DISTINCT rs.user_id) FROM review_schedule rs JOIN users u ON u.id = rs.user_id
-            WHERE u.is_active = 1 AND u.notif_reviews = 1 AND rs.next_review_date <= CURDATE()")->fetchColumn();
+            WHERE u.is_active = 1 AND u.notif_reviews = 1 AND rs.next_review_date <= DATE_ADD(CURDATE(), INTERVAL 1 DAY)")->fetchColumn();
     } catch (Throwable $e) {
     }
     try {

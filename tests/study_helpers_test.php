@@ -32,6 +32,9 @@ foreach ($capacityCases as $wordCount => $expected) {
         throw new RuntimeException('Short lesson capacity estimates should enforce the supported count limits.');
     }
 }
+if (lessonHasEnoughQuizQuestions(2) || !lessonHasEnoughQuizQuestions(3)) {
+    throw new RuntimeException('Generated quizzes should require at least three questions.');
+}
 
 $prompts = [
     buildPrompt('quiz', 'Plants convert light energy.', 4, true),
@@ -40,9 +43,22 @@ $prompts = [
 ];
 if ($prompts[0][0] !== $prompts[1][0] || $prompts[1][0] !== $prompts[2][0]
     || !str_contains($prompts[0][1], 'up to 4 multiple-choice questions')
-    || !str_contains($prompts[1][1], 'never ending with a question mark')
+    || !str_contains($prompts[1][1], 'detailed question asking for the meaning')
     || !str_contains($prompts[2][1], 'related_background array')) {
     throw new RuntimeException('Study outputs should share one system prompt and use type-specific user prompts.');
+}
+
+$sourceOnlyPrompts = [
+    buildPrompt('quiz', 'Plants convert light energy.', 4, false),
+    buildPrompt('flashcard', 'Plants convert light energy.', 4, false),
+    buildPrompt('explanation', 'Plants convert light energy.', 4, false),
+];
+if (!str_contains($sourceOnlyPrompts[0][0], 'Do not add outside knowledge')
+    || !str_contains($sourceOnlyPrompts[0][1], 'using only the supplied lesson material')
+    || !str_contains($sourceOnlyPrompts[1][1], 'using only the supplied lesson material')
+    || !str_contains($sourceOnlyPrompts[2][1], 'using only the supplied lesson material')
+    || !str_contains($sourceOnlyPrompts[2][1], 'related_background to an empty array')) {
+    throw new RuntimeException('Source-only prompts must not request extended lesson knowledge.');
 }
 
 $validQuizJson = json_encode([
@@ -66,10 +82,21 @@ if (validateStudyOutput('quiz', $invalidQuiz, 4, false, $validationError) !== nu
 }
 $invalidFlashcards = json_encode([
     'topic' => 'Photosynthesis',
-    'flashcards' => [['front' => 'What is photosynthesis?', 'back' => 'A process.', 'source' => 'document']],
+    'flashcards' => [['front' => 'Photosynthesis', 'back' => 'Plants convert light into chemical energy.', 'source' => 'document']],
 ]);
 if (validateStudyOutput('flashcard', $invalidFlashcards, 4, false, $validationError) !== null) {
-    throw new RuntimeException('Flashcard fronts ending in a question mark must be rejected.');
+    throw new RuntimeException('Flashcards with short fronts and long answers must be rejected.');
+}
+$validFlashcards = json_encode([
+    'topic' => 'Photosynthesis',
+    'flashcards' => [[
+        'front' => 'What process allows plants to convert light into stored chemical energy?',
+        'back' => 'Photosynthesis',
+        'source' => 'document',
+    ]],
+]);
+if (validateStudyOutput('flashcard', $validFlashcards, 4, false, $validationError) === null) {
+    throw new RuntimeException('Flashcards should use a detailed question and concise answer.');
 }
 $summarySections = [];
 for ($index = 1; $index <= 5; $index++) {
@@ -87,6 +114,17 @@ $validSummary = json_encode([
 ]);
 if (validateStudyOutput('explanation', $validSummary, 0, true, $validationError) === null) {
     throw new RuntimeException('A complete structured summary should pass JSON validation.');
+}
+$sourceOnlySummary = json_encode([
+    'topic' => 'Photosynthesis',
+    'overview' => 'Plants use light energy. This process stores energy in chemical form.',
+    'sections' => $summarySections,
+    'related_background' => [],
+    'takeaways' => ['Light energy is used.', 'Energy is stored.', 'Plants carry out photosynthesis.'],
+]);
+if (validateStudyOutput('explanation', $sourceOnlySummary, 0, false, $validationError) === null
+    || validateStudyOutput('explanation', $validSummary, 0, false, $validationError) !== null) {
+    throw new RuntimeException('Source-only summaries must reject extended background points.');
 }
 
 echo "Study helper tests passed.\n";

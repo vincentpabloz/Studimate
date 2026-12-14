@@ -1,5 +1,5 @@
 <?php
-// Shared by modules/ai_tools.php and modules/study.php.
+// Shared by student/ai_tools.php and student/study.php.
 // AI models often add markdown or vary the labels, so normalise before parsing.
 
 function normalizeAiText(string $text): string
