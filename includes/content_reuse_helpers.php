@@ -24,22 +24,28 @@ function contentReuseThresholds(): array
     return ['same' => $same, 'similar' => $similar];
 }
 
-function contentReuseFindBestMatch(PDO $pdo, array $lesson): ?array
+function contentReuseFindBestMatch(PDO $pdo, array $lesson, ?int $courseId = null): ?array
 {
     $lessonId = (int)$lesson['id'];
     $normalizedHash = (string)($lesson['normalized_content_hash'] ?? '');
     $contentHash = (string)($lesson['content_hash'] ?? '');
     if ($normalizedHash !== '' || $contentHash !== '') {
+        $courseCondition = $courseId !== null ? ' AND s.id=?' : '';
         $query = $pdo->prepare('
             SELECT l.id,l.title,l.topic_group_id,l.content_hash,l.normalized_content_hash,s.user_id,s.id AS subject_id
             FROM lessons l
             JOIN subjects s ON s.id=l.subject_id
             WHERE l.id<>?
               AND ((?<>? AND l.normalized_content_hash=?) OR (?<>? AND l.content_hash=?))
+              ' . $courseCondition . '
             ORDER BY l.id ASC
             LIMIT 1
         ');
-        $query->execute([$lessonId, $normalizedHash, '', $normalizedHash, $contentHash, '', $contentHash]);
+        $params = [$lessonId, $normalizedHash, '', $normalizedHash, $contentHash, '', $contentHash];
+        if ($courseId !== null) {
+            $params[] = $courseId;
+        }
+        $query->execute($params);
         $exact = $query->fetch();
         if ($exact) {
             $exact['similarity'] = 1.0;
@@ -59,6 +65,7 @@ function contentReuseFindBestMatch(PDO $pdo, array $lesson): ?array
         return null;
     }
     $vector = array_map('floatval', $vector);
+    $courseCondition = $courseId !== null ? ' AND s.id=?' : '';
     $candidateQuery = $pdo->prepare('
         SELECT l.id,l.title,l.topic_group_id,l.content_hash,l.normalized_content_hash,s.user_id,s.id AS subject_id,e.embedding_json
         FROM lesson_embeddings e
@@ -68,10 +75,16 @@ function contentReuseFindBestMatch(PDO $pdo, array $lesson): ?array
           AND e.model=?
           AND e.source_hash=l.content_hash
           AND l.normalized_content_hash<>?
+          ' . $courseCondition . '
         ORDER BY (s.id=?) DESC,e.id DESC
         LIMIT 3000
     ');
-    $candidateQuery->execute([$lessonId, (string)$embedding['model'], $normalizedHash, (int)($lesson['subject_id'] ?? 0)]);
+    $params = [$lessonId, (string)$embedding['model'], $normalizedHash];
+    if ($courseId !== null) {
+        $params[] = $courseId;
+    }
+    $params[] = (int)($lesson['subject_id'] ?? 0);
+    $candidateQuery->execute($params);
     $best = null;
     foreach ($candidateQuery->fetchAll() as $candidate) {
         $candidateVector = json_decode((string)$candidate['embedding_json'], true);
@@ -102,7 +115,7 @@ function contentReuseCreateTopicGroup(PDO $pdo, int $lessonId, int $userId, stri
     return (int)$pdo->lastInsertId();
 }
 
-function contentReuseEnsureTopicGroup(PDO $pdo, int $lessonId): array
+function contentReuseEnsureTopicGroup(PDO $pdo, int $lessonId, ?int $courseId = null): array
 {
     $query = $pdo->prepare('SELECT l.id,l.title,l.topic_group_id,l.content_hash,l.normalized_content_hash,l.subject_id,s.user_id FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=?');
     $query->execute([$lessonId]);
@@ -111,7 +124,7 @@ function contentReuseEnsureTopicGroup(PDO $pdo, int $lessonId): array
         throw new RuntimeException('Cannot assign a topic group to a lesson that does not exist.');
     }
 
-    $match = contentReuseFindBestMatch($pdo, $lesson);
+    $match = contentReuseFindBestMatch($pdo, $lesson, $courseId);
     $groupId = (int)($lesson['topic_group_id'] ?? 0);
     if ($match && $match['match_type'] !== 'unique') {
         $groupId = (int)($match['topic_group_id'] ?? 0);
@@ -146,19 +159,21 @@ function contentReuseEnsureTopicGroup(PDO $pdo, int $lessonId): array
     ];
 }
 
-function contentReuseFindReusableOutput(PDO $pdo, array $lesson, string $type, ?int $want = null, ?string $generationKey = null, bool $allowExtended = true): ?array
+function contentReuseFindReusableOutput(PDO $pdo, array $lesson, string $type, ?int $want = null, ?string $generationKey = null, bool $allowExtended = true, ?int $courseId = null): ?array
 {
-    $match = contentReuseFindBestMatch($pdo, $lesson);
+    $courseId = $courseId ?? (isset($lesson['subject_id']) ? (int)$lesson['subject_id'] : null);
+    $match = contentReuseFindBestMatch($pdo, $lesson, $courseId);
     if (!$match || !in_array($match['match_type'], ['same', 'similar'], true)) {
         return null;
     }
-    $topic = contentReuseEnsureTopicGroup($pdo, (int)$lesson['id']);
+    $topic = contentReuseEnsureTopicGroup($pdo, (int)$lesson['id'], $courseId);
     if ($match['match_type'] === 'similar') {
         $novelSource = contentReuseNovelLessonSource($pdo, $lesson, (int)$topic['topic_group_id']);
         if (trim($novelSource) !== '') {
             return null;
         }
     }
+    $courseCondition = $courseId !== null ? ' AND source_subject.id=?' : '';
     $query = $pdo->prepare('
         SELECT st.content,source_lesson.id AS source_lesson_id,source_user.id AS source_user_id
         FROM study_tools st
@@ -171,10 +186,16 @@ function contentReuseFindReusableOutput(PDO $pdo, array $lesson, string $type, ?
           AND st.generation_key=?
           AND st.source_hash=source_lesson.content_hash
           AND st.source_version=source_lesson.version
+          ' . $courseCondition . '
         ORDER BY (source_lesson.normalized_content_hash=?) DESC,st.generated_at ASC,st.id ASC
         LIMIT 100
     ');
-    $query->execute([(int)$lesson['id'], $topic['topic_group_id'], $type, (string)$generationKey, (string)$lesson['normalized_content_hash']]);
+    $params = [(int)$lesson['id'], $topic['topic_group_id'], $type, (string)$generationKey];
+    if ($courseId !== null) {
+        $params[] = $courseId;
+    }
+    $params[] = (string)$lesson['normalized_content_hash'];
+    $query->execute($params);
     foreach ($query->fetchAll() as $candidate) {
         $content = (string)$candidate['content'];
         $validationError = null;
@@ -195,7 +216,7 @@ function contentReuseFindReusableOutput(PDO $pdo, array $lesson, string $type, ?
 
 function contentReuseRecordLessonEvent(PDO $pdo, array $lesson, string $toolType, string $event, ?array $reuse = null): void
 {
-    $topic = contentReuseEnsureTopicGroup($pdo, (int)$lesson['id']);
+    $topic = contentReuseEnsureTopicGroup($pdo, (int)$lesson['id'], isset($lesson['subject_id']) ? (int)$lesson['subject_id'] : null);
     $currentUserId = (int)($lesson['user_id'] ?? 0);
     if ($currentUserId < 1) {
         $userQuery = $pdo->prepare('SELECT user_id FROM subjects WHERE id=?');

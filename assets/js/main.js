@@ -454,9 +454,9 @@ function setStudyCardSide(card,flipped,animate){
     card.addEventListener('animationend',()=>card.classList.remove('is-flipping'),{once:true});
   }
   card.setAttribute('aria-pressed',flipped?'true':'false');
-  const question=card.querySelector('.fc-front .fc-text')?.textContent||'';
-  const answer=card.querySelector('.fc-back .fc-text')?.textContent||'';
-  card.setAttribute('aria-label',flipped?`Flashcard answer: ${answer}. Flip to show the question`:`Flashcard question: ${question}. Flip to reveal the answer`);
+  const definition=card.querySelector('.fc-front .fc-text')?.textContent||'';
+  const term=card.querySelector('.fc-back .fc-text')?.textContent||'';
+  card.setAttribute('aria-label',flipped?`Flashcard term: ${term}. Flip to show the definition`:`Flashcard definition: ${definition}. Flip to reveal the term`);
 }
 window.flipStudyCard=flipStudyCard;
 

@@ -4,6 +4,7 @@
 
 require_once __DIR__ . '/content_reuse_helpers.php';
 require_once __DIR__ . '/generation_count_helpers.php';
+require_once __DIR__ . '/course_materials.php';
 
 const MICRO_MAX_UNITS = 30;
 const MICRO_MAX_TARGET_UNITS = 25;
@@ -235,6 +236,16 @@ function microSave(PDO $pdo, array $lesson, array $units, string $countMode = 'f
     }
     $pdo->prepare('INSERT INTO micro_units (lesson_id,source_hash,source_version,count_mode,unit_count,units) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE source_hash=VALUES(source_hash),units=VALUES(units),generated_at=CURRENT_TIMESTAMP')
         ->execute([(int)$lesson['id'], (string)$lesson['content_hash'], (int)($lesson['version'] ?? 1), $countMode, count($units), json_encode($units, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+    $saved = $pdo->prepare('SELECT id FROM micro_units WHERE lesson_id=? AND source_version=? AND count_mode=? AND unit_count=?');
+    $saved->execute([(int)$lesson['id'], (int)($lesson['version'] ?? 1), $countMode, count($units)]);
+    $materialId = (int)$saved->fetchColumn();
+    if ($materialId > 0 && !empty($lesson['subject_id'])) {
+        courseMaterialRegister($pdo, (int)$lesson['subject_id'], (int)$lesson['id'], 'microlearning', [
+            'source_hash' => (string)$lesson['content_hash'],
+            'source_version' => (int)($lesson['version'] ?? 1),
+            'variant' => ['count_mode' => $countMode],
+        ], 'micro_units', $materialId);
+    }
 }
 
 /** Saved units for the lesson's current content, or null when none exist. */
@@ -243,59 +254,44 @@ function microLoad(PDO $pdo, array $lesson, ?int $unitCount = null, string $coun
     if (!in_array($countMode, ['auto', 'fixed'], true)) {
         throw new InvalidArgumentException('Invalid microlearning count mode.');
     }
+    $courseId = (int)($lesson['subject_id'] ?? 0);
+    if ($courseId > 0) {
+        $indexed = courseMaterialFindLatest(
+            $pdo,
+            $courseId,
+            'microlearning',
+            (string)$lesson['content_hash'],
+            ['count_mode' => $countMode]
+        );
+        if ($indexed) {
+            $units = json_decode((string)$indexed['content'], true);
+            if (is_array($units) && $units) {
+                if ($unitCount === null || count($units) === $unitCount) {
+                    if ((int)$indexed['course_id'] !== $courseId || (int)$indexed['topic_id'] !== (int)$lesson['id']) {
+                        microSave($pdo, $lesson, $units, $countMode);
+                    }
+                    return $units;
+                }
+            }
+        }
+    }
     $variantCondition = $unitCount === null ? '' : ' AND unit_count=?';
-    $query = $pdo->prepare('SELECT units FROM micro_units WHERE lesson_id=? AND source_hash=? AND source_version=? AND count_mode=?' . $variantCondition . ' ORDER BY generated_at DESC,id DESC LIMIT 1');
+    $query = $pdo->prepare('SELECT id,units FROM micro_units WHERE lesson_id=? AND source_hash=? AND source_version=? AND count_mode=?' . $variantCondition . ' ORDER BY generated_at DESC,id DESC LIMIT 1');
     $params = [(int)$lesson['id'], (string)$lesson['content_hash'], (int)($lesson['version'] ?? 1), $countMode];
     if ($unitCount !== null) { $params[] = $unitCount; }
     $query->execute($params);
-    $json = $query->fetchColumn();
-    if ($json !== false) {
-        $units = json_decode((string)$json, true);
-        if (is_array($units) && $units) { return $units; }
-    }
-
-    // Reuse another account's units only when the exact source hash still matches.
-    $sharedCountCondition = $unitCount === null ? '' : ' AND mu.unit_count=?';
-    $shared = $pdo->prepare('SELECT mu.units FROM micro_units mu JOIN lessons source_lesson ON source_lesson.id=mu.lesson_id WHERE source_lesson.id<>? AND source_lesson.content_hash=? AND mu.count_mode=?' . $sharedCountCondition . ' AND mu.source_hash=source_lesson.content_hash AND mu.source_version=source_lesson.version ORDER BY mu.generated_at DESC,mu.id DESC');
-    $sharedParams = [(int)$lesson['id'], (string)$lesson['content_hash'], $countMode];
-    if ($unitCount !== null) { $sharedParams[] = $unitCount; }
-    $shared->execute($sharedParams);
-    while ($row = $shared->fetch()) {
+    $row = $query->fetch();
+    if ($row) {
         $units = json_decode((string)$row['units'], true);
-        if (!is_array($units) || !$units) { continue; }
-        microSave($pdo, $lesson, $units, $countMode);
-        return $units;
-    }
-
-    $match = contentReuseFindBestMatch($pdo, $lesson);
-    if ($match && in_array($match['match_type'], ['same', 'similar'], true)) {
-        $topic = contentReuseEnsureTopicGroup($pdo, (int)$lesson['id']);
-        $novelSource = $match['match_type'] === 'similar'
-            ? contentReuseNovelLessonSource($pdo, $lesson, (int)$topic['topic_group_id'])
-            : null;
-        if ($novelSource === null || trim($novelSource) === '') {
-          $semanticCountCondition = $unitCount === null ? '' : ' AND mu.unit_count=?';
-          $semantic = $pdo->prepare('
-            SELECT mu.units
-            FROM micro_units mu
-            JOIN lessons source_lesson ON source_lesson.id=mu.lesson_id
-            WHERE source_lesson.id<>?
-              AND source_lesson.topic_group_id=?
-              AND mu.count_mode=?
-              ' . $semanticCountCondition . '
-              AND mu.source_hash=source_lesson.content_hash
-              AND mu.source_version=source_lesson.version
-            ORDER BY mu.generated_at ASC,mu.id ASC
-          ');
-          $semanticParams = [(int)$lesson['id'], (int)$topic['topic_group_id'], $countMode];
-          if ($unitCount !== null) { $semanticParams[] = $unitCount; }
-          $semantic->execute($semanticParams);
-          while ($row = $semantic->fetch()) {
-              $units = json_decode((string)$row['units'], true);
-              if (!is_array($units) || !$units) { continue; }
-              microSave($pdo, $lesson, $units, $countMode);
-              return $units;
-          }
+        if (is_array($units) && $units) {
+            if ($courseId > 0) {
+                courseMaterialRegister($pdo, $courseId, (int)$lesson['id'], 'microlearning', [
+                    'source_hash' => (string)$lesson['content_hash'],
+                    'source_version' => (int)($lesson['version'] ?? 1),
+                    'variant' => ['count_mode' => $countMode],
+                ], 'micro_units', (int)$row['id']);
+            }
+            return $units;
         }
     }
     return null;

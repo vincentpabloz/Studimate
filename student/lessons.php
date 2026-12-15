@@ -4,11 +4,17 @@ if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/content_helpers.php';
 require __DIR__ . '/../includes/embedding_helpers.php';
+require_once __DIR__ . '/../includes/lesson_generation_flow.php';
 require_once __DIR__ . '/../includes/content_reuse_helpers.php';
 require_once __DIR__ . '/../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
+$redirectToGeneration=static function(int $lessonId,array $types):void{
+  queueLessonGenerationRequest($lessonId,$types);
+  header('Location: generating.php?lesson_id='.$lessonId.'&tab='.urlencode($types[0]));
+  exit;
+};
 
 $sid=(int)($_GET['subject_id']??0);
 if(!$sid){header("Location: subjects.php");exit;}
@@ -80,6 +86,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!$pending||(int)$pending['subject_id']!==$sid||!hash_equals((string)$pending['token'],(string)($_POST['pending_token']??''))){$err='The duplicate review expired. Submit the lesson again.';}
     elseif($_POST['similar_action']==='reuse'){
       $reusedLesson=$pending['similar'];
+      $generationTypes=normalizeLessonGenerationTypes($pending['generate_types']??[]);
+      if($generationTypes){
+        unset($_SESSION['pending_lesson']);
+        $redirectToGeneration((int)$reusedLesson['id'],$generationTypes);
+      }
       $success='This content is similar to a lesson you already have. Reusing the existing lesson.';
       unset($_SESSION['pending_lesson']);
     }else{
@@ -95,6 +106,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
         if($embedding)saveLessonEmbedding($pdo,$newLessonId,$hashes['content_hash'],$embedding);
         contentReuseEnsureTopicGroup($pdo,$newLessonId);
+        $generationTypes=normalizeLessonGenerationTypes($pending['generate_types']??[]);
+        if($generationTypes){
+          unset($_SESSION['pending_lesson']);
+          $redirectToGeneration($newLessonId,$generationTypes);
+        }
         $success='Lesson saved separately as requested. No AI was called.';
         unset($_SESSION['pending_lesson']);
       }
@@ -103,20 +119,26 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   else{
     $title=trim($_POST['title']??'');
     $text=trim($_POST['raw_text']??'');
-    if(!$title){$err='Lesson title is required.';}
+    $saveAndGenerate=($_POST['save_and_generate']??'')==='1';
+    $generationTypes=normalizeLessonGenerationTypes($_POST['generate_types']??[]);
+    if($saveAndGenerate&&!$generationTypes){$err='Choose at least one study output to generate.';}
+    elseif(!$title){$err='Lesson title is required.';}
     elseif(!$text){$err='Lesson content is required.';}
     else{
       $hashes=lessonContentHashes($text);
       $duplicate=$pdo->prepare('SELECT l.id,l.title,s.subject_name FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? AND l.normalized_content_hash=? ORDER BY l.id LIMIT 1');
       $duplicate->execute([$uid,$hashes['normalized_content_hash']]);
       $reusedLesson=$duplicate->fetch()?:null;
-      if($reusedLesson){$success='This content is already stored. Reusing the existing lesson.';}
+      if($reusedLesson){
+        if($saveAndGenerate)$redirectToGeneration((int)$reusedLesson['id'],$generationTypes);
+        $success='This content is already stored. Reusing the existing lesson.';
+      }
       else{
         $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
         $similarLesson=$embedding?findSimilarLesson($pdo,$uid,$embedding,$hashes['normalized_content_hash']):null;
         if($similarLesson){
           $token=bin2hex(random_bytes(24));
-          $_SESSION['pending_lesson']=['token'=>$token,'title'=>$title,'text'=>$text,'similar'=>$similarLesson,'subject_id'=>$sid];
+          $_SESSION['pending_lesson']=['token'=>$token,'title'=>$title,'text'=>$text,'similar'=>$similarLesson,'subject_id'=>$sid,'generate_types'=>$saveAndGenerate?$generationTypes:[]];
         }else{
           $chk=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=?');
           $chk->execute([$sid,$title]);
@@ -128,6 +150,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             saveLessonKnowledgeChunks($pdo,$uid,$newLessonId,1,$hashes['normalized_content']);
             if($embedding)saveLessonEmbedding($pdo,$newLessonId,$hashes['content_hash'],$embedding);
             contentReuseEnsureTopicGroup($pdo,$newLessonId);
+            if($saveAndGenerate)$redirectToGeneration($newLessonId,$generationTypes);
             $success='Lesson saved. Choose a study output when you are ready; saving content does not call AI.';
           }
         }
@@ -275,7 +298,7 @@ include __DIR__ . '/../includes/sidebar.php';
         </div>
         <div class="subject-lesson-actions">
           <a href="study.php?lesson_id=<?=(int)$l['id']?>"
-             class="btn btn-accent-outline btn-sm btn-pill" style="font-size:0.75rem">
+             class="btn btn-accent-outline btn-sm btn-pill subject-study-action" style="font-size:0.75rem">
             Study
           </a>
           <details class="subject-card-menu subject-lesson-menu">
@@ -344,7 +367,7 @@ renderModulePageLayout([
           </div>
           <div id="lessonTextPanel">
             <textarea name="raw_text" id="lessonText" class="form-control" rows="7"
-                      placeholder="Paste lesson content here. You can request an explanation, quiz, or flashcards separately after saving." required><?=htmlspecialchars($_POST['raw_text']??'')?></textarea>
+                      placeholder="Paste lesson content here. Choose Save and Generate to create study outputs." required><?=htmlspecialchars($_POST['raw_text']??'')?></textarea>
           </div>
           <div id="lessonFilePanel" hidden>
             <label for="lessonMaterial">Study material <span style="color:var(--text-light);font-weight:400;font-size:0.72rem">(PDF, DOCX, PPT, PPTX; 20 MB max)</span></label>
@@ -355,11 +378,13 @@ renderModulePageLayout([
               <div id="lessonFileName" aria-live="polite" style="font-size:0.78rem;font-weight:600;margin-top:8px"></div>
             </div>
             <input id="lessonMaterial" type="file" name="material" accept=".pdf,.docx,.ppt,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" style="display:none">
-            <label for="lessonNotes" style="margin-top:12px">Additional notes <span style="color:var(--text-light);font-weight:400;font-size:0.72rem">(optional)</span></label>
-            <textarea name="raw_text" id="lessonNotes" class="form-control" rows="3" disabled placeholder="Add notes to combine with the text extracted from your file."></textarea>
           </div>
           <div style="font-size:0.7rem;color:var(--text-light);margin-top:6px">
-            <i class="fas fa-info-circle"></i> The text you enter or readable text extracted from the file will be saved as lesson content. Saving does not call AI.
+            <i class="fas fa-info-circle"></i> Choose text notes or an uploaded file. Save Lesson stores content only; Save and Generate creates selected study outputs.
+          </div>
+          <div class="lesson-save-generate-progress" id="lessonSaveGenerateProgress" role="status" aria-live="polite" hidden>
+            <span class="lesson-save-generate-spinner" aria-hidden="true"></span>
+            <span><strong>Saving your lesson...</strong><small>Your selected study materials will be generated and saved to this course.</small></span>
           </div>
         </div>
         <?php else:?>
@@ -375,6 +400,11 @@ renderModulePageLayout([
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline btn-pill btn-sm" onclick="closeModal('addLessonModal')">Cancel</button>
+        <?php if(!$editLesson):?>
+        <button type="button" class="btn btn-accent-outline btn-pill btn-sm" id="saveAndGenerateLesson" style="width:auto;padding:9px 16px">
+          <i class="fas fa-bolt" aria-hidden="true"></i> Save and Generate
+        </button>
+        <?php endif;?>
         <button type="submit" class="btn btn-primary btn-pill btn-sm" style="width:auto;padding:9px 20px">
           <i class="fas fa-save"></i> <?=$editLesson?'Save Changes':'Save Lesson'?>
         </button>
@@ -382,6 +412,49 @@ renderModulePageLayout([
     </form>
   </div>
 </div>
+
+<?php if(!$editLesson):?>
+<div class="modal-overlay lesson-modal-overlay lesson-generate-overlay" id="lessonGenerateModal" aria-hidden="true">
+  <div class="modal-box lesson-modal lesson-generate-modal" role="dialog" aria-modal="true" aria-labelledby="lessonGenerateTitle" aria-describedby="lessonGenerateDescription">
+    <div class="modal-header lesson-modal-header">
+      <h3 id="lessonGenerateTitle">Choose Study Outputs</h3>
+      <button type="button" class="modal-close" id="closeLessonGenerateModal" aria-label="Close"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <div class="modal-body">
+      <p class="text-sm text-muted" id="lessonGenerateDescription">Choose one or more outputs to generate after your lesson is saved.</p>
+      <div class="lesson-generate-options">
+        <label class="lesson-generate-option">
+          <input type="checkbox" value="explanation">
+          <span class="lesson-generate-icon"><i class="fas fa-align-left" aria-hidden="true"></i></span>
+          <span><strong>Summary</strong><small>Key ideas from the lesson</small></span>
+        </label>
+        <label class="lesson-generate-option">
+          <input type="checkbox" value="microlearning">
+          <span class="lesson-generate-icon"><i class="fas fa-bolt" aria-hidden="true"></i></span>
+          <span><strong>Microlearning</strong><small>Short interactive units</small></span>
+        </label>
+        <label class="lesson-generate-option">
+          <input type="checkbox" value="quiz">
+          <span class="lesson-generate-icon"><i class="fas fa-question-circle" aria-hidden="true"></i></span>
+          <span><strong>Quiz</strong><small>Questions to test your knowledge</small></span>
+        </label>
+        <label class="lesson-generate-option">
+          <input type="checkbox" value="flashcard">
+          <span class="lesson-generate-icon"><i class="fas fa-clone" aria-hidden="true"></i></span>
+          <span><strong>Flashcards</strong><small>Terms and definitions to review</small></span>
+        </label>
+      </div>
+      <div class="alert alert-danger" id="lessonGenerateError" role="alert" hidden>Choose at least one study output.</div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline btn-pill btn-sm" id="cancelLessonGenerate">Back to Lesson</button>
+      <button type="button" class="btn btn-primary btn-pill btn-sm" id="confirmLessonGenerate">
+        <i class="fas fa-bolt" aria-hidden="true"></i> Save and Generate
+      </button>
+    </div>
+  </div>
+</div>
+<?php endif;?>
 
 <script src="https://unpkg.com/lucide@1.56.0"></script>
 <?php
@@ -393,7 +466,6 @@ $extraJs="if(window.lucide){window.lucide.createIcons();}document.addEventListen
   const textPanel=document.getElementById('lessonTextPanel');
   const filePanel=document.getElementById('lessonFilePanel');
   const textInput=document.getElementById('lessonText');
-  const notesInput=document.getElementById('lessonNotes');
   const fileInput=document.getElementById('lessonMaterial');
   const dropZone=document.getElementById('lessonDropZone');
   const fileName=document.getElementById('lessonFileName');
@@ -405,7 +477,6 @@ $extraJs="if(window.lucide){window.lucide.createIcons();}document.addEventListen
     filePanel.hidden=!uploading;
     textInput.disabled=uploading;
     textInput.required=!uploading;
-    notesInput.disabled=!uploading;
     fileInput.required=uploading;
     form.action=uploading?fileAction:textAction;
     textMode.classList.toggle('btn-primary',!uploading);
@@ -432,6 +503,8 @@ $extraJs="if(window.lucide){window.lucide.createIcons();}document.addEventListen
   dropZone.addEventListener('drop',event=>showFile(event.dataTransfer.files[0]));
 });";
 if($openLessonModal)$extraJs.="document.addEventListener('DOMContentLoaded',()=>openModal('addLessonModal'));";
+$extraJs.="document.addEventListener('DOMContentLoaded',()=>{const form=document.getElementById('lessonForm');const start=document.getElementById('saveAndGenerateLesson');const modal=document.getElementById('lessonGenerateModal');const error=document.getElementById('lessonGenerateError');const confirm=document.getElementById('confirmLessonGenerate');const cancel=document.getElementById('cancelLessonGenerate');const close=document.getElementById('closeLessonGenerateModal');if(!form||!start||!modal||!confirm||!cancel||!close)return;start.addEventListener('click',()=>{if(error)error.hidden=true;openModal('lessonGenerateModal');modal.setAttribute('aria-hidden','false');});function returnToLesson(){closeModal('lessonGenerateModal');modal.setAttribute('aria-hidden','true');openModal('addLessonModal');}cancel.addEventListener('click',returnToLesson);close.addEventListener('click',returnToLesson);confirm.addEventListener('click',()=>{const selected=Array.from(modal.querySelectorAll('input[type=checkbox]:checked')).map(input=>input.value);if(!selected.length){if(error)error.hidden=false;return;}if(!form.checkValidity()){returnToLesson();form.reportValidity();return;}form.querySelectorAll('[data-generation-field]').forEach(input=>input.remove());const saveFlag=document.createElement('input');saveFlag.type='hidden';saveFlag.name='save_and_generate';saveFlag.value='1';saveFlag.dataset.generationField='true';form.appendChild(saveFlag);selected.forEach(type=>{const input=document.createElement('input');input.type='hidden';input.name='generate_types[]';input.value=type;input.dataset.generationField='true';form.appendChild(input);});closeModal('lessonGenerateModal');modal.setAttribute('aria-hidden','true');form.requestSubmit();});});";
+$extraJs.="document.addEventListener('DOMContentLoaded',()=>{const form=document.getElementById('lessonForm');const progress=document.getElementById('lessonSaveGenerateProgress');if(!form||!progress)return;form.addEventListener('submit',()=>{if(!form.querySelector('input[name=\"save_and_generate\"][value=\"1\"]'))return;progress.hidden=false;form.querySelectorAll('button[type=\"submit\"],#saveAndGenerateLesson').forEach(button=>button.disabled=true);});});";
 if($success!==''){
   $extraJs.="document.addEventListener('DOMContentLoaded',()=>showToast('Lesson action completed.','success'));";
 }elseif($err!==''){

@@ -144,6 +144,24 @@ if(isset($pdo,$_SESSION['user_id'])){
   </div>
 </aside>
 
+<nav class="mobile-bottom-nav" aria-label="Primary navigation">
+  <a href="<?=$base??''?>student/dashboard.php" class="<?=isActive('dashboard.php')?>" aria-label="Dashboard" title="Dashboard"<?=isActive('dashboard.php')==='active'?' aria-current="page"':''?>>
+    <i class="fas fa-th-large" aria-hidden="true"></i>
+  </a>
+  <a href="<?=$base??''?>student/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>" aria-label="Courses" title="Courses"<?=isActive(['subjects.php','lessons.php','study.php'])==='active'?' aria-current="page"':''?>>
+    <i class="fas fa-book-open" aria-hidden="true"></i>
+  </a>
+  <a href="<?=$base??''?>student/ai_tools.php" class="<?=isActive('ai_tools.php')?>" aria-label="AI Tools" title="AI Tools"<?=isActive('ai_tools.php')==='active'?' aria-current="page"':''?>>
+    <i class="fas fa-magic" aria-hidden="true"></i>
+  </a>
+  <a href="<?=$base??''?>student/schedule.php" class="<?=isActive('schedule.php')?>" aria-label="Schedule" title="Schedule"<?=isActive('schedule.php')==='active'?' aria-current="page"':''?>>
+    <i class="fas fa-calendar-alt" aria-hidden="true"></i>
+  </a>
+  <a href="<?=$base??''?>student/progress.php" class="<?=isActive(['progress.php','recommendations.php'])?>" aria-label="Analytics" title="Analytics"<?=isActive(['progress.php','recommendations.php'])==='active'?' aria-current="page"':''?>>
+    <i class="fas fa-chart-bar" aria-hidden="true"></i>
+  </a>
+</nav>
+
 <?php include __DIR__ . '/feedback_modal.php';?>
 
 <button type="button" class="sidebar-overlay" id="sidebarOverlay" aria-label="Close navigation menu" tabindex="-1"></button>

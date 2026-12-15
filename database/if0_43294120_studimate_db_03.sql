@@ -1564,6 +1564,54 @@ ALTER TABLE `study_tool_reports`
     FOREIGN KEY (`lesson_id`) REFERENCES `lessons` (`id`) ON DELETE CASCADE;
 
 --
+-- Tables required for program-scoped generated material lookup and caching
+-- After import, run database/migrations/migrate_course_materials.php once to index existing study_tools and micro_units rows.
+--
+CREATE TABLE `course_material_index` (
+  `course_id` int(11) NOT NULL,
+  `topic_id` int(11) NOT NULL,
+  `program_key` char(64) NOT NULL,
+  `material_type` varchar(32) NOT NULL,
+  `content_key` char(64) NOT NULL,
+  `storage_table` enum('study_tools','micro_units','course_material_cache') NOT NULL,
+  `material_id` bigint(20) NOT NULL,
+  `source_hash` char(64) NOT NULL DEFAULT '',
+  `source_version` int(11) NOT NULL DEFAULT 1,
+  `variant_key` char(64) NOT NULL,
+  `version` int(11) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`course_id`,`content_key`),
+  UNIQUE KEY `unique_program_material_content` (`program_key`,`content_key`),
+  KEY `idx_course_topic_type_key` (`course_id`,`topic_id`,`material_type`,`content_key`),
+  KEY `idx_course_topic_type_version` (`course_id`,`topic_id`,`material_type`,`source_hash`,`source_version`,`variant_key`),
+  KEY `idx_course_material_ref` (`storage_table`,`material_id`),
+  CONSTRAINT `fk_course_material_course` FOREIGN KEY (`course_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_course_material_topic` FOREIGN KEY (`topic_id`) REFERENCES `lessons` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `course_material_cache` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `course_id` int(11) NOT NULL,
+  `topic_id` int(11) NOT NULL,
+  `program_key` char(64) NOT NULL,
+  `material_type` varchar(32) NOT NULL,
+  `content_key` char(64) NOT NULL,
+  `source_hash` char(64) NOT NULL DEFAULT '',
+  `source_version` int(11) NOT NULL DEFAULT 1,
+  `content` longtext NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_program_material_cache` (`program_key`,`content_key`),
+  KEY `idx_program_material_cache_lru` (`program_key`,`updated_at`,`id`),
+  KEY `idx_course_material_cache_expiry` (`expires_at`),
+  CONSTRAINT `fk_course_material_cache_course` FOREIGN KEY (`course_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_course_material_cache_topic` FOREIGN KEY (`topic_id`) REFERENCES `lessons` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -1655,3 +1703,4 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+http://localhost/studimate-main/student/lessons.php?subject_id=13

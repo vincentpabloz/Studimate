@@ -57,7 +57,7 @@ $autoCapacity=max(1,estimateStudyItemCapacity($sourceText));
 $cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
 if($cachedUnits!==null&&count($cachedUnits)>$autoCapacity)$cachedUnits=null;
 if(!$force&&$cachedUnits!==null){
-  $match=contentReuseFindBestMatch($pdo,$lesson);
+  $match=contentReuseFindBestMatch($pdo,$lesson,(int)$lesson['subject_id']);
   $reuse=$match?[
     'original_lesson_id'=>(int)$match['id'],
     'original_user_id'=>(int)$match['user_id'],
@@ -75,20 +75,48 @@ if(!$apiKey){
   $redirectToStudy($lessonId);
 }
 
-$topic=contentReuseEnsureTopicGroup($pdo,$lessonId);
-if(($topic['match_type']??'')==='similar'){
-  $novel=contentReuseNovelLessonSource($pdo,$lesson,(int)$topic['topic_group_id']);
-  if(trim($novel)!=='')$lesson['_novel_source']=$novel;
-}
 $generationError=null;
-$generated=microGenerate($pdo,$uid,$lesson,$apiKey,$generationError,null,'auto');
+$materialOptions=[
+  'source_hash'=>(string)$lesson['content_hash'],
+  'source_version'=>(int)($lesson['version']??1),
+  'variant'=>['count_mode'=>'auto'],
+];
+$materialResult=getOrGenerateMaterial(
+  $pdo,
+  (int)$lesson['subject_id'],
+  $lessonId,
+  'microlearning',
+  $materialOptions,
+  static function() use ($pdo,$uid,$lesson,$apiKey,&$generationError){
+    return microGenerate($pdo,$uid,$lesson,$apiKey,$generationError,null,'auto');
+  },
+  static function(array $units) use ($pdo,$lesson){
+    microSave($pdo,$lesson,$units,'auto');
+    $query=$pdo->prepare('SELECT id FROM micro_units WHERE lesson_id=? AND source_version=? AND count_mode=? AND unit_count=?');
+    $query->execute([(int)$lesson['id'],(int)($lesson['version']??1),'auto',count($units)]);
+    return ['storage_table'=>'micro_units','material_id'=>(int)$query->fetchColumn(),'already_registered'=>true];
+  },
+  $force
+);
+$generated=$materialResult['content'];
+if(!empty($materialResult['cached'])){
+  $match=contentReuseFindBestMatch($pdo,$lesson,(int)$lesson['subject_id']);
+  $reuse=$match?[
+    'original_lesson_id'=>(int)$match['id'],
+    'original_user_id'=>(int)$match['user_id'],
+    'match_type'=>(string)$match['match_type'],
+    'similarity'=>(float)$match['similarity'],
+  ]:null;
+  contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','reused',$reuse);
+  logActivity($pdo,$uid,'microlearning','cache');
+  $redirectToStudy($lessonId,true);
+}
 logActivity($pdo,$uid,'microlearning','ai',$generated===null?'error':'ok',$generationError);
 if($generated===null){
   $_SESSION['microlearning_error']=$generationError??'AI could not generate the units. Try again.';
   $redirectToStudy($lessonId);
 }
 
-microSave($pdo,$lesson,$generated,'auto');
 contentReuseRecordLessonEvent($pdo,$lesson,'microlearning','generated');
 if($force)microResetProgress($pdo,$uid,$lesson,count($generated),'auto');
 $redirectToStudy($lessonId,true);

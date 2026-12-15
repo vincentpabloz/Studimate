@@ -49,7 +49,7 @@ $document = $documentQuery->fetch() ?: null;
 
 $quizStatus = quizAttemptStatus($pdo, $uid, $lessonId);
 
-$tabs = ['file' => 'Uploaded File', 'explanation' => 'Summary', 'microlearning' => 'Microlearning', 'quiz' => 'Quiz', 'flashcard' => 'Flashcards'];
+$tabs = ['file' => $document ? 'Uploaded File' : 'Text Notes', 'explanation' => 'Summary', 'microlearning' => 'Microlearning', 'quiz' => 'Quiz', 'flashcard' => 'Flashcards'];
 $activeTab = $_GET['tab'] ?? 'file';
 if (!is_string($activeTab) || !isset($tabs[$activeTab])) {
     $activeTab = 'file';
@@ -130,7 +130,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="study-output-tabs" role="tablist" aria-label="Lesson study materials">
         <?php
           $tabIcons=['file'=>'fa-file-alt','explanation'=>'fa-align-left','microlearning'=>'fa-bolt','quiz'=>'fa-check-circle','flashcard'=>'fa-clone'];
-          $tabDescriptions=['file'=>'Original file and saved text','explanation'=>'Quick key points','microlearning'=>'Short interactive units','quiz'=>'Test what you know','flashcard'=>'Flip and remember'];
+          $tabDescriptions=['file'=>$document?'Download the original file':'View entered lesson text','explanation'=>'Quick key points','microlearning'=>'Short interactive units','quiz'=>'Test what you know','flashcard'=>'Flip and remember'];
           foreach ($tabs as $key => $label):
         ?>
         <?php if($key==='microlearning'):?>
@@ -163,20 +163,18 @@ include __DIR__ . '/../includes/sidebar.php';
         </a>
       </div>
     </div>
-    <?php else: ?>
-    <div class="empty-state"><i class="fas fa-file-alt"></i><h4>No uploaded file</h4><p>This lesson has no original uploaded document.</p></div>
-    <?php endif; ?>
-    <?php if(trim((string)($lesson['raw_text']??''))!==''):?>
+    <?php elseif(trim((string)($lesson['raw_text']??''))!==''):?>
     <div class="card mt-4">
-      <div class="card-header"><h3>Saved lesson text and notes</h3></div>
+      <div class="card-header"><h3>Text notes</h3></div>
       <div class="card-body">
-        <p class="text-sm text-muted">This is the text saved for study tools. If you added notes with an uploaded file, both are included here.</p>
         <details>
-          <summary>View saved text</summary>
+          <summary>View text notes</summary>
           <div style="margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6"><?=htmlspecialchars((string)$lesson['raw_text'],ENT_QUOTES,'UTF-8')?></div>
         </details>
       </div>
     </div>
+    <?php else: ?>
+    <div class="empty-state"><i class="fas fa-file-alt"></i><h4>No lesson source</h4><p>This lesson does not have uploaded file or text notes.</p></div>
     <?php endif;?>
   </section>
 
@@ -244,15 +242,11 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="card study-launch-card">
       <div class="card-body">
         <div class="study-launch-icon"><i class="fas fa-bolt" aria-hidden="true"></i></div>
-        <h3>Study in short, focused units</h3>
-        <p>Generate bite-sized sections for this lesson, each with a quick check question.</p>
-        <form method="POST" action="micro.php">
-          <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken,ENT_QUOTES,'UTF-8')?>">
-          <input type="hidden" name="lesson_id" value="<?=$lessonId?>">
-          <button type="submit" class="study-launch btn btn-primary btn-pill">
-            <i class="fas fa-bolt" aria-hidden="true"></i> Generate Microlearning
-          </button>
-        </form>
+        <h3>Open Microlearning</h3>
+        <p>Open the saved short units for this lesson. This won't generate new content.</p>
+        <a class="study-launch btn btn-primary btn-pill" href="micro.php?lesson_id=<?=$lessonId?>&amp;open=1">
+          <i class="fas fa-bolt" aria-hidden="true"></i> Open Microlearning
+        </a>
       </div>
     </div>
     <?php endif;?>
@@ -281,7 +275,6 @@ include __DIR__ . '/../includes/sidebar.php';
           <?php endif;?>
         </div>
         <?php if(array_filter($quizQuestions, static function($item){return ($item['source']??'')==='extended';})):?>
-        <p class="text-sm text-muted">Extended items come from general knowledge, not your file.</p>
         <?php endif;?>
         <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('quiz')">
           <i class="fas fa-play" aria-hidden="true"></i> Start quiz
@@ -307,7 +300,6 @@ include __DIR__ . '/../includes/sidebar.php';
           <span>Flip to reveal</span>
         </div>
         <?php if(array_filter($flashcards, static function($item){return ($item['source']??'')==='extended';})):?>
-        <p class="text-sm text-muted">Extended items come from general knowledge, not your file.</p>
         <?php endif;?>
         <button type="button" class="study-launch btn btn-primary btn-pill" onclick="window.openStudyMode('flashcard')">
           <i class="fas fa-clone" aria-hidden="true"></i> Start flashcards
@@ -344,7 +336,6 @@ renderModulePageLayout([
       <div class="study-progress-track" aria-hidden="true"><span id="studyProgressBar"></span></div>
     </header>
     <div class="modal-body study-modal-body">
-      <p id="studyExtendedNote" class="text-sm text-muted" <?=$hasExtendedItems?'':'hidden'?>>Extended items come from general knowledge, not your file.</p>
       <div id="studyQuizMode" class="study-mode" hidden>
         <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibility…</div>
         <div id="studyQuizQuestion" hidden>
@@ -375,10 +366,10 @@ renderModulePageLayout([
       <div id="studyFlashcardMode" class="study-mode" hidden>
         <div id="studyFlashcardSource" class="badge badge-warning" hidden>Extended</div>
         <?php foreach ($flashcards as $index => $card): ?>
-        <div class="fc-scene study-fc-scene" id="studyFc<?=$index?>" data-source="<?=htmlspecialchars($card['source']??'document', ENT_QUOTES, 'UTF-8')?>" role="button" tabindex="-1" aria-pressed="false" aria-label="Flashcard question: <?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?>. Flip to reveal the answer" onclick="window.flipStudyCard(this)">
+        <div class="fc-scene study-fc-scene" id="studyFc<?=$index?>" data-source="<?=htmlspecialchars($card['source']??'document', ENT_QUOTES, 'UTF-8')?>" role="button" tabindex="-1" aria-pressed="false" aria-label="Flashcard definition: <?=htmlspecialchars($card['back'], ENT_QUOTES, 'UTF-8')?>. Flip to reveal the term" onclick="window.flipStudyCard(this)">
           <div class="fc-inner">
-            <div class="fc-front"><div class="fc-label">Question</div><div class="fc-text"><?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?></div></div>
-            <div class="fc-back" hidden><div class="fc-label">Answer</div><div class="fc-text"><?=htmlspecialchars($card['back'], ENT_QUOTES, 'UTF-8')?></div></div>
+            <div class="fc-front"><div class="fc-label">Definition</div><div class="fc-text"><?=htmlspecialchars($card['back'], ENT_QUOTES, 'UTF-8')?></div></div>
+            <div class="fc-back" hidden><div class="fc-label">Term</div><div class="fc-text"><?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?></div></div>
           </div>
         </div>
         <?php endforeach; ?>

@@ -65,12 +65,12 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="card mb-4 profile-tutorial-card">
       <div class="card-header"><h2>Getting Started</h2></div>
       <div class="card-body">
-        <p class="text-sm text-muted profile-tutorial-intro">Follow a quick walkthrough to create a course, add a lesson, and start studying.</p>
+        <p class="text-sm text-muted profile-tutorial-intro">Follow these steps to create a course, add a lesson, and generate study materials.</p>
         <button type="button" class="profile-setup-trigger profile-tutorial-trigger" data-profile-tutorial-open aria-controls="profileTutorialDialog">
           <i class="fas fa-route" aria-hidden="true"></i>
           <span>
             <strong>Open the step-by-step tutorial</strong>
-            <small>Learn how to add lessons and use your study tools</small>
+            <small>Learn how to save lessons, generate study tools, and review them</small>
           </span>
           <i class="fas fa-arrow-right profile-setup-trigger-arrow" aria-hidden="true"></i>
         </button>
@@ -81,7 +81,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="modal-header">
         <div>
           <h2 id="profileTutorialTitle">Your study workflow</h2>
-          <p class="profile-setup-dialog-subtitle" id="profileTutorialDescription">Set up a course, add a lesson, then choose how you want to study.</p>
+          <p class="profile-setup-dialog-subtitle" id="profileTutorialDescription">Create a course, add lesson content, then generate and study saved materials.</p>
         </div>
         <button type="button" class="modal-close" data-profile-tutorial-close aria-label="Close tutorial">
           <i class="fas fa-times" aria-hidden="true"></i>
@@ -100,22 +100,25 @@ include __DIR__ . '/../includes/sidebar.php';
             <span class="profile-tutorial-step-number" aria-hidden="true">2</span>
             <div>
               <h3>Add and save a lesson</h3>
-              <p>Open your course, select <strong>Add Lesson</strong>, enter a lesson title and content (or upload study material), then choose <strong>Save Lesson</strong>. Saving stores your lesson; it does not generate AI content.</p>
+              <p>Open your course and select <strong>Add Lesson</strong>. Enter a title, then add notes or upload a PDF, DOCX, PPT, or PPTX file. Choose <strong>Save Lesson</strong> to save the lesson without generating materials. Choose <strong>Save and Generate</strong> to select one or more outputs: Summary, Microlearning, Quiz, or Flashcards. The lesson and selected outputs are saved, then the Study page opens.</p>
+            </div>
+          </li>
+          <li>
+            <span class="profile-tutorial-step-number" aria-hidden="true">3</span>
+            <div>
+              <h3>Open saved study materials</h3>
+              <p>From the course’s lesson list, select <strong>Study</strong> beside a lesson. Use the tabs to view its saved Summary, Quiz, and Flashcards. In the <strong>Microlearning</strong> tab, choose <strong>Open Microlearning</strong> to open saved units. This only opens existing units; it does not generate new ones.</p>
             </div>
           </li>
           <li class="profile-tutorial-choice-step">
-            <span class="profile-tutorial-step-number" aria-hidden="true">3</span>
+            <span class="profile-tutorial-step-number" aria-hidden="true">4</span>
             <div>
-              <h3>Choose how you want to study</h3>
+              <h3>Generate materials later with AI Tools</h3>
               <div class="profile-tutorial-paths">
                 <section class="profile-tutorial-path">
-                  <h4><i class="fas fa-book-open" aria-hidden="true"></i> Study your lesson</h4>
-                  <p>On your course’s lesson list, select <strong>Study</strong> beside the lesson to open its Study page.</p>
-                </section>
-                <section class="profile-tutorial-path">
                   <h4><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Generate study tools</h4>
-                  <p>Open <strong>AI Tools</strong>, select your lesson, choose one or more outputs — <strong>Summary</strong>, <strong>Quiz</strong>, or <strong>Flashcards</strong> — then select <strong>Generate</strong>.</p>
-                  <p>When generation finishes, choose <strong>Save to Course</strong>. The saved output opens in Study; use its tabs to switch between your saved summary, quiz, and flashcards.</p>
+                  <p>Open <strong>AI Tools</strong>, select a lesson, choose one or more outputs — <strong>Summary</strong>, <strong>Microlearning</strong>, <strong>Quiz</strong>, or <strong>Flashcards</strong> — then select <strong>Generate</strong>.</p>
+                  <p>Microlearning units save automatically. For a Summary, Quiz, or Flashcards, select <strong>Save to Subject</strong> to keep the generated output with the lesson, then open it from the Study page.</p>
                 </section>
               </div>
             </div>

@@ -37,12 +37,13 @@ function buildPrompt(string $type, string $lessonText, int $n, bool $allowExtend
         $user = "Create up to $n flashcards, one idea per card. Each front must be a term, concept, name, process, or short label, never a question and never ending with a question mark. Each back must be a clear 1-3 sentence explanation. JSON shape: "
             . '{"topic":"...","flashcards":[{"front":"...","back":"...","source":"document"}]}.';
     } else {
-        $user = 'Write a 2-3 sentence overview, then sections with headings and 1-3 sentences each that cover the whole lesson without copying sentences. Keep lesson-supported sections tagged "document". '
+        $user = 'Create an informative study guide, not a short abstract. Write a 2-4 sentence overview, then 3-7 clearly named sections that organize the lesson by its actual categories (for example: core idea, essential terms, steps or process, key relationships, examples or applications, and why it matters). Use only categories that fit the lesson. Each section must contain 2-4 informative sentences that explain the idea in your own words, including important details and relationships from the source; do not pad or repeat. Keep lesson-supported sections tagged "document". '
+            . 'Add 3-8 essential key_terms, each with a concise term and a 1-3 sentence definition supported by the lesson. If the lesson has no distinct vocabulary, use its important named concepts instead. '
             . ($allowExtended
                 ? 'When you can add well-established same-topic background without exceeding the 30% extended-item limit, add 2-4 points to a separate related_background array, each tagged "extended"; otherwise use an empty array. '
                 : 'Set related_background to an empty array and use only lesson-supported information. ')
-            . 'Finish with 3-5 concise "Remember this" takeaways. JSON shape: '
-            . '{"topic":"...","overview":"...","sections":[{"heading":"...","content":"...","source":"document"}],"related_background":[{"point":"...","source":"extended"}],"takeaways":["..."]}.';
+            . 'Finish with 4-6 specific "Remember this" takeaways. Keep all examples, formulas, and process steps accurate to the lesson; do not invent missing details. JSON shape: '
+            . '{"topic":"...","overview":"...","sections":[{"heading":"...","content":"...","source":"document"}],"key_terms":[{"term":"...","definition":"...","source":"document"}],"related_background":[{"point":"...","source":"extended"}],"takeaways":["..."]}.';
     }
 
     return [$system, $user . "\n\nLESSON CONTENT:\n" . trim($lessonText)];
@@ -182,11 +183,12 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         }
         $data = ['topic' => trim($data['topic']), 'flashcards' => $cards];
     } elseif ($type === 'explanation') {
-        if (!is_string($data['overview'] ?? null) || studySentenceCount($data['overview']) < 2 || studySentenceCount($data['overview']) > 3
-            || !isset($data['sections']) || !is_array($data['sections']) || !$data['sections']
+        if (!is_string($data['overview'] ?? null) || studySentenceCount($data['overview']) < 2 || studySentenceCount($data['overview']) > 4
+            || !isset($data['sections']) || !is_array($data['sections']) || count($data['sections']) < 3 || count($data['sections']) > 7
+            || !isset($data['key_terms']) || !is_array($data['key_terms']) || count($data['key_terms']) < 3 || count($data['key_terms']) > 8
             || !isset($data['related_background']) || !is_array($data['related_background'])
-            || !isset($data['takeaways']) || !is_array($data['takeaways']) || count($data['takeaways']) < 3 || count($data['takeaways']) > 5) {
-            $error = 'The summary response is missing required sections or takeaways.';
+            || !isset($data['takeaways']) || !is_array($data['takeaways']) || count($data['takeaways']) < 4 || count($data['takeaways']) > 6) {
+            $error = 'The summary response is missing its overview, organized sections, key terms, or takeaways.';
             return null;
         }
         if ($data['related_background'] && (count($data['related_background']) < 2 || count($data['related_background']) > 4)) {
@@ -202,7 +204,7 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         foreach ($data['sections'] as $section) {
             if (!is_array($section) || !is_string($section['heading'] ?? null) || trim($section['heading']) === ''
                 || !is_string($section['content'] ?? null) || trim($section['content']) === ''
-                || studySentenceCount($section['content']) < 1 || studySentenceCount($section['content']) > 3
+                || studySentenceCount($section['content']) < 2 || studySentenceCount($section['content']) > 4
                 || !$validSource($section['source'] ?? null)) {
                 $error = 'The summary contains a section with missing or invalid fields.';
                 return null;
@@ -213,6 +215,29 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
             }
             $seen[$identity] = true;
             $sections[] = ['heading' => trim($section['heading']), 'content' => trim($section['content']), 'source' => $section['source']];
+        }
+        $keyTerms = [];
+        foreach ($data['key_terms'] as $keyTerm) {
+            if (!is_array($keyTerm) || !is_string($keyTerm['term'] ?? null) || trim($keyTerm['term']) === ''
+                || !is_string($keyTerm['definition'] ?? null) || trim($keyTerm['definition']) === ''
+                || studySentenceCount($keyTerm['definition']) < 1 || studySentenceCount($keyTerm['definition']) > 3
+                || !$validSource($keyTerm['source'] ?? null)) {
+                $error = 'The summary contains a key term with missing or invalid fields.';
+                return null;
+            }
+            $identity = studyIdentity($keyTerm['term']);
+            if (!isset($seen[$identity])) {
+                $seen[$identity] = true;
+                $keyTerms[] = [
+                    'term' => trim($keyTerm['term']),
+                    'definition' => trim($keyTerm['definition']),
+                    'source' => $keyTerm['source'],
+                ];
+            }
+        }
+        if (count($keyTerms) < 3) {
+            $error = 'The summary has fewer than three distinct key terms.';
+            return null;
         }
         $background = [];
         foreach ($data['related_background'] as $point) {
@@ -241,11 +266,11 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
                 $takeaways[] = trim($takeaway);
             }
         }
-        if (count($takeaways) < 3) {
-            $error = 'The summary has fewer than three distinct takeaways.';
+        if (count($takeaways) < 4) {
+            $error = 'The summary has fewer than four distinct takeaways.';
             return null;
         }
-        $items = array_merge($sections, $background);
+        $items = array_merge($sections, $keyTerms, $background);
         $extended = count(array_filter($items, static function ($item) {
             return $item['source'] === 'extended';
         }));
@@ -257,6 +282,7 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
             'topic' => trim($data['topic']),
             'overview' => trim($data['overview']),
             'sections' => $sections,
+            'key_terms' => $keyTerms,
             'related_background' => $background,
             'takeaways' => $takeaways,
         ];
@@ -396,37 +422,65 @@ function renderSummary(string $text): string
         return renderSummaryText($text);
     }
 
-    $html = '<h3>' . htmlspecialchars((string)$data['topic'], ENT_QUOTES, 'UTF-8') . '</h3>';
-    $html .= '<p>' . htmlspecialchars((string)$data['overview'], ENT_QUOTES, 'UTF-8') . '</p>';
-    $hasExtended = !empty($data['related_background']);
-    foreach ($data['sections'] as $section) {
-        if (!is_array($section)) {
-            continue;
+    $escape = static function (string $value): string {
+        return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+    };
+    $html = '<article class="study-summary">';
+    $html .= '<header class="study-summary-header">';
+    $html .= '<h3>' . $escape((string)($data['topic'] ?? 'Study summary')) . '</h3>';
+    $html .= '<div class="study-summary-overview"><strong>Overview</strong><p>' . $escape((string)$data['overview']) . '</p></div></header>';
+    $sections = array_values(array_filter($data['sections'], 'is_array'));
+    if ($sections) {
+        $html .= '<nav class="study-summary-toc" aria-label="In this summary"><strong>In this summary</strong><div>';
+        foreach ($sections as $index => $section) {
+            $sectionId = 'study-summary-section-' . ($index + 1);
+            $html .= '<a href="#' . $sectionId . '">' . $escape((string)($section['heading'] ?? 'Section')) . '</a>';
         }
-        $html .= '<h4>' . htmlspecialchars((string)($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8') . '</h4>';
-        $html .= '<p>' . htmlspecialchars((string)($section['content'] ?? ''), ENT_QUOTES, 'UTF-8') . '</p>';
+        if (!empty($data['key_terms'])) {
+            $html .= '<a href="#study-summary-vocabulary">Essential vocabulary</a>';
+        }
+        $html .= '<a href="#study-summary-takeaways">Remember this</a></div></nav>';
+    }
+    foreach ($sections as $index => $section) {
+        $sectionId = 'study-summary-section-' . ($index + 1);
+        $html .= '<section class="study-summary-section" id="' . $sectionId . '">';
+        $html .= '<span class="study-summary-section-number">SECTION ' . str_pad((string)($index + 1), 2, '0', STR_PAD_LEFT) . '</span>';
+        $html .= '<h4>' . $escape((string)($section['heading'] ?? '')) . '</h4>';
+        $html .= '<p>' . $escape((string)($section['content'] ?? '')) . '</p>';
         if (($section['source'] ?? '') === 'extended') {
-            $hasExtended = true;
             $html .= '<span class="badge badge-warning">Extended</span>';
         }
+        $html .= '</section>';
+    }
+    if (!empty($data['key_terms']) && is_array($data['key_terms'])) {
+        $html .= '<section class="study-summary-vocabulary" id="study-summary-vocabulary"><h4>Essential vocabulary</h4><dl>';
+        foreach ($data['key_terms'] as $keyTerm) {
+            if (!is_array($keyTerm)) {
+                continue;
+            }
+            $html .= '<div><dt>' . $escape((string)($keyTerm['term'] ?? '')) . '</dt>';
+            $html .= '<dd>' . $escape((string)($keyTerm['definition'] ?? '')) . '</dd>';
+            if (($keyTerm['source'] ?? '') === 'extended') {
+                $html .= '<dd><span class="badge badge-warning">Extended</span></dd>';
+            }
+            $html .= '</div>';
+        }
+        $html .= '</dl></section>';
     }
     if (!empty($data['related_background'])) {
-        $html .= '<h4>Related background</h4><ul>';
+        $html .= '<details class="study-summary-related"><summary><span class="badge badge-warning">Extended</span> Related background</summary><ul>';
         foreach ($data['related_background'] as $point) {
             if (is_array($point)) {
-                $html .= '<li>' . htmlspecialchars((string)($point['point'] ?? ''), ENT_QUOTES, 'UTF-8') . ' <span class="badge badge-warning">Extended</span></li>';
+                $html .= '<li>' . $escape((string)($point['point'] ?? '')) . '</li>';
             }
         }
-        $html .= '</ul>';
+        $html .= '</ul></details>';
     }
-    if ($hasExtended) {
-        $html .= '<p class="text-sm text-muted">Extended points come from general knowledge, not your file.</p>';
-    }
-    $html .= '<h4>Remember this</h4><ul>';
+    $html .= '<aside class="study-summary-takeaways" id="study-summary-takeaways"><h4>Remember this</h4><ul>';
     foreach ($data['takeaways'] as $takeaway) {
         if (is_string($takeaway)) {
-            $html .= '<li>' . htmlspecialchars($takeaway, ENT_QUOTES, 'UTF-8') . '</li>';
+            $html .= '<li>' . $escape($takeaway) . '</li>';
         }
     }
-    return $html . '</ul>';
+    return $html . '</ul></aside></article>';
 }

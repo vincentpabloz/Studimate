@@ -2,8 +2,8 @@
 var node=document.getElementById('microData');if(!node)return;
 var D=JSON.parse(node.textContent);
 var units=D.units,progress=D.progress||{},idx=D.start||0,session={};
-var elUnit=document.getElementById('mUnit'),elFill=document.getElementById('mFill'),elCount=document.getElementById('mCount'),elDone=document.getElementById('mDone'),btnPrev=document.getElementById('mPrev'),btnNext=document.getElementById('mNext');
-var modal=document.getElementById('microModal'),modalCount=document.getElementById('mModalCount'),modalFill=document.getElementById('mModalFill'),lastFocusedElement=null,previousBodyOverflow='';
+var elUnit=document.getElementById('mUnit'),elCount=document.getElementById('mModalCount'),elFill=document.getElementById('mModalFill'),btnPrev=document.getElementById('mPrev'),btnNext=document.getElementById('mNext');
+var modal=document.getElementById('microModal'),lastFocusedElement=null,previousBodyOverflow='';
 function h(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e;}
 function doneCount(){return Object.keys(progress).length;}
 function correctCount(){var c=0;for(var k in progress){if(progress[k].correct)c++;}return c;}
@@ -22,10 +22,8 @@ function closeMicroModal(){
 window.openMicroModal=openMicroModal;
 function updateBar(){
   var total=units.length;
-  elFill.style.width=Math.round(doneCount()/total*100)+'%';
-  elDone.textContent=doneCount()+' of '+total+' checked';
-  modalCount.textContent=idx>=total?'Complete':'Unit '+(idx+1)+' of '+total;
-  modalFill.style.width=Math.round(Math.min(idx+1,total)/total*100)+'%';
+  elCount.textContent=idx>=total?'Complete':'Unit '+(idx+1)+' of '+total;
+  elFill.style.width=Math.round(Math.min(idx+1,total)/total*100)+'%';
 }
 function paintResult(btns,choice,answer){
   for(var i=0;i<btns.length;i++){

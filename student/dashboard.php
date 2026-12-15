@@ -115,6 +115,18 @@ $upcoming=$pdo->prepare("
 $upcoming->execute([$uid]);$reviews=$upcoming->fetchAll();
 $upcomingTopics=array_sum(array_map('intval',array_column($reviews,'topic_count')));
 
+// Low-scoring lessons recommended for focused review.
+$recommendationQuery=$pdo->prepare("
+  SELECT r.lesson_id,r.reason,r.priority,l.title,s.subject_name
+  FROM recommendations r
+  JOIN lessons l ON l.id=r.lesson_id
+  JOIN subjects s ON s.id=l.subject_id
+  WHERE r.user_id=? AND s.user_id=?
+  ORDER BY r.priority DESC,r.created_at DESC
+  LIMIT 3
+");
+$recommendationQuery->execute([$uid,$uid]);$recommendationList=$recommendationQuery->fetchAll();
+
 // Reminders (respect the user's notification settings)
 $prefQ=$pdo->prepare("SELECT notif_reviews FROM users WHERE id=?");
 $prefQ->execute([$uid]);
@@ -244,17 +256,17 @@ include __DIR__ . '/../includes/sidebar.php';
   <!-- MINI STATS -->
   <div class="mini-stats mb-6">
     <div class="mini-stat">
-      <div class="mini-stat-icon"><i data-lucide="trophy" aria-hidden="true"></i></div>
+      <div class="mini-stat-icon mini-stat-icon--quiz"><i class="fas fa-trophy" aria-hidden="true"></i></div>
       <div class="mini-stat-val"><?=$avg?>%</div>
       <div class="mini-stat-label">Quiz Avg</div>
     </div>
     <div class="mini-stat">
-      <div class="mini-stat-icon"><i data-lucide="flame" aria-hidden="true"></i></div>
+      <div class="mini-stat-icon mini-stat-icon--streak"><i class="fas fa-fire" aria-hidden="true"></i></div>
       <div class="mini-stat-val"><?=$streakDays?>d</div>
       <div class="mini-stat-label">Streak</div>
     </div>
     <div class="mini-stat">
-      <div class="mini-stat-icon"><i data-lucide="star" aria-hidden="true"></i></div>
+      <div class="mini-stat-icon mini-stat-icon--due"><i class="fas fa-star" aria-hidden="true"></i></div>
       <div class="mini-stat-val"><?=$due?></div>
       <div class="mini-stat-label">Due</div>
     </div>
@@ -306,9 +318,11 @@ include __DIR__ . '/../includes/sidebar.php';
           <span aria-hidden="true">·</span>
           <?=$timeAgo?'Studied '.htmlspecialchars($timeAgo):'Not started'?>
         </div>
-        <div class="subject-card-progress-heading"><span>Progress</span><strong><?=$pct?>%</strong></div>
-        <div class="subject-card-progress">
-          <div class="subject-card-fill" style="width:<?=$pct?>%"></div>
+        <div class="dashboard-subject-progress" role="progressbar"
+             aria-label="<?=htmlspecialchars($s['subject_name'],ENT_QUOTES,'UTF-8')?> progress"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?=$pct?>"
+             style="--progress:<?=$pct?>%">
+          <span><?=$pct?>%</span>
         </div>
       </div>
     </a>
@@ -343,7 +357,7 @@ include __DIR__ . '/../includes/sidebar.php';
     else{$cls='rb-upcoming';$lbl=$date->format('M j');}
   ?>
   <a class="review-item" href="lessons.php?subject_id=<?=(int)$r['subject_id']?>" style="text-decoration:none;color:inherit">
-    <div class="review-item-icon"><i class="fas fa-calendar"></i></div>
+    <div class="review-item-icon review-item-icon--calendar" aria-hidden="true"><i class="fas fa-calendar"></i></div>
     <div class="review-item-info">
       <div class="review-item-title"><?=htmlspecialchars($r['subject_name'])?></div>
       <div class="review-item-sub"><?=(int)$r['topic_count']?> topic<?=(int)$r['topic_count']!==1?'s':''?> to review</div>
@@ -352,11 +366,35 @@ include __DIR__ . '/../includes/sidebar.php';
   </a>
   <?php endforeach;?>
   <?php endif;?>
+<?php $dashboardUpcoming=ob_get_clean();ob_start();?>
+  <!-- RECOMMENDATIONS -->
+  <div class="section-header mb-4">
+    <span class="section-title">Recommendations</span>
+    <a href="recommendations.php" class="section-link">View all <i class="fas fa-chevron-right"></i></a>
+  </div>
+  <?php if(empty($recommendationList)):?>
+  <div class="card mb-4">
+    <div class="card-body">
+      <p class="text-sm text-muted">No recommendations right now. Take a quiz to get focused study suggestions.</p>
+    </div>
+  </div>
+  <?php else:?>
+  <?php foreach($recommendationList as $recommendation):?>
+  <a class="review-item" href="study.php?lesson_id=<?=(int)$recommendation['lesson_id']?>&amp;tab=explanation" style="text-decoration:none;color:inherit">
+    <div class="review-item-icon review-item-icon--recommendation" aria-hidden="true"><i class="fas fa-lightbulb"></i></div>
+    <div class="review-item-info">
+      <div class="review-item-title"><?=htmlspecialchars($recommendation['title'])?></div>
+      <div class="review-item-sub"><?=htmlspecialchars($recommendation['subject_name'])?> · <?=htmlspecialchars($recommendation['reason']??'Needs review')?></div>
+    </div>
+    <span class="review-badge <?=$recommendation['priority']>=3?'rb-overdue':'rb-tomorrow'?>"><?=$recommendation['priority']>=3?'Urgent':'Review'?></span>
+  </a>
+  <?php endforeach;?>
+  <?php endif;?>
 <?php
-$dashboardReviews=ob_get_clean();
+$dashboardRecommendations=ob_get_clean();
 renderModulePageLayout([
   'banner'=>$dashboardBanner,
-  'content'=>$dashboardAlerts.$dashboardSummary.$dashboardSubjects.$dashboardReviews,
+  'content'=>$dashboardAlerts.$dashboardSummary.$dashboardSubjects.$dashboardRecommendations.$dashboardUpcoming,
 ],'dashboard-page');
 ?>
 

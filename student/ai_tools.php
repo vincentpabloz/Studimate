@@ -11,8 +11,11 @@ require_once __DIR__ . '/../includes/study_bundle_helpers.php';
 require_once __DIR__ . '/../includes/content_reuse_helpers.php';
 require_once __DIR__ . '/../includes/admin_helpers.php';
 require_once __DIR__ . '/../includes/page_layout.php';
+require_once __DIR__ . '/../includes/course_materials.php';
+require_once __DIR__ . '/../includes/lesson_generation_flow.php';
 require_once __DIR__ . '/../config/env.php';
 $uid=$_SESSION['user_id'];$base='../';
+$isLessonGenerationPage=basename((string)($_SERVER['SCRIPT_FILENAME']??''))==='generating.php';
 
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
@@ -58,6 +61,12 @@ if($selectedLessonIds){
 }
 $lesson=$selectedLessons[0]??null;
 $lesson_id=$lesson?(int)$lesson['id']:0;
+$queuedGenerationTypes=$_SERVER['REQUEST_METHOD']==='GET'&&$lesson_id>0?consumeLessonGenerationRequest($lesson_id):null;
+$autoGenerateFromLesson=$queuedGenerationTypes!==null;
+if($autoGenerateFromLesson){
+  $selectedTypes=$queuedGenerationTypes;
+  $selectedType=$queuedGenerationTypes[0];
+}
 
 $AI_KEY=getenv('GEMINI_API_KEY')?:($_ENV['GEMINI_API_KEY']??'');
 $AI_MODEL=getenv('GEMINI_MODEL')?:($_ENV['GEMINI_MODEL']??'')?:'gemini-3.5-flash-lite';
@@ -273,56 +282,59 @@ function limitStudySource(string $text,int $maxWords=3000):array{
   return[rtrim(substr($text,0,$end)),true];
 }
 
+function persistSharedStudyOutput(PDO $pdo,array $lesson,string $type,array $options,string $content):void{
+  if(empty($lesson['subject_id'])||empty($lesson['id'])||!in_array($type,['explanation','quiz','flashcard'],true))return;
+  $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
+  $save->execute([(int)$lesson['id'],$type,$content,(string)$options['source_hash'],(int)$options['source_version'],(string)$options['generation_key']]);
+  $idQuery=$pdo->prepare('SELECT id FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=? LIMIT 1');
+  $idQuery->execute([(int)$lesson['id'],$type,(string)$options['source_hash'],(int)$options['source_version'],(string)$options['generation_key']]);
+  $materialId=(int)$idQuery->fetchColumn();
+  if($materialId>0)courseMaterialRegister($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$options,'study_tools',$materialId);
+}
+
 function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $allowExtended,string $generationKey,string $countMode='fixed',?array &$reuseInfo=null):?string{
   $reuseInfo=null;
   $sourceText=storedLessonSource($pdo,(int)($lesson['user_id']??0),$lesson);
+  $courseId=(int)($lesson['subject_id']??0);
+  $materialOptions=[
+    'source_hash'=>(string)$lesson['content_hash'],
+    'source_version'=>(int)$lesson['version'],
+    'generation_key'=>$generationKey,
+    'language'=>'auto',
+  ];
+  if($courseId>0){
+    $indexed=courseMaterialFind($pdo,$courseId,(int)$lesson['id'],$type,$materialOptions);
+    $validationError=null;
+    if($indexed&&validateStudyOutput($type,(string)$indexed['content'],$want,$allowExtended,$validationError,$sourceText)!==null
+      &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$indexed['content'],$want))){
+      if((int)$indexed['course_id']!==$courseId||(int)$indexed['topic_id']!==(int)$lesson['id']){
+        persistSharedStudyOutput($pdo,$lesson,$type,$materialOptions,(string)$indexed['content']);
+      }
+      $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+      return (string)$indexed['content'];
+    }
+  }
   $query=$pdo->prepare('SELECT content FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=?');
   $query->execute([(int)$lesson['id'],$type,$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
   $row=$query->fetch();
   $validationError=null;
   if($row&&validateStudyOutput($type,(string)$row['content'],$want,$allowExtended,$validationError,$sourceText)!==null
     &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$row['content'],$want))){
+    if($courseId>0){
+      $idQuery=$pdo->prepare('SELECT id FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=? LIMIT 1');
+      $idQuery->execute([(int)$lesson['id'],$type,$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
+      $materialId=(int)$idQuery->fetchColumn();
+      if($materialId>0)courseMaterialRegister($pdo,$courseId,(int)$lesson['id'],$type,$materialOptions,'study_tools',$materialId);
+    }
     $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
     return $row['content'];
   }
 
-  // Exact normalized sources are a cheap first check before consulting embeddings.
-  $shared=$pdo->prepare('
-    SELECT st.content,source_lesson.id AS source_lesson_id,source_subject.user_id AS source_user_id
-    FROM study_tools st
-    JOIN lessons source_lesson ON source_lesson.id=st.lesson_id
-    JOIN subjects source_subject ON source_subject.id=source_lesson.subject_id
-    WHERE source_lesson.id<>?
-      AND (source_lesson.content_hash=? OR source_lesson.normalized_content_hash=?)
-      AND st.type=?
-      AND st.generation_key=?
-      AND st.source_hash=source_lesson.content_hash
-      AND st.source_version=source_lesson.version
-    ORDER BY (source_lesson.normalized_content_hash=?) DESC,st.generated_at ASC,st.id ASC
-  ');
-  $shared->execute([(int)$lesson['id'],(string)$lesson['content_hash'],(string)($lesson['normalized_content_hash']??''),$type,$generationKey,(string)($lesson['normalized_content_hash']??'')]);
-  while($candidate=$shared->fetch()){
-    $content=(string)$candidate['content'];
-    if(validateStudyOutput($type,$content,$want,$allowExtended,$validationError,$sourceText)===null
-      ||($countMode!=='auto'&&!hasRequestedStudyItemCount($type,$content,$want)))continue;
-    $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
-    $save->execute([(int)$lesson['id'],$type,$content,(string)$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
-    $reuseInfo=['original_lesson_id'=>(int)$candidate['source_lesson_id'],'original_user_id'=>(int)$candidate['source_user_id'],'match_type'=>'same','similarity'=>1.0];
-    return $content;
-  }
-
-  $semantic=contentReuseFindReusableOutput($pdo,$lesson,$type,$want,$generationKey,$allowExtended);
-  if($semantic!==null&&hasRequestedStudyItemCount($type,(string)$semantic['content'],$want)){
-    $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
-    $save->execute([(int)$lesson['id'],$type,$semantic['content'],(string)$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
-    $reuseInfo=$semantic;
-    return (string)$semantic['content'];
-  }
   return null;
 }
 
 function contentReuseAiSourceEvent(PDO $pdo,array $lesson,string $event,?array $reuse=null):array{
-  $topic=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id']);
+  $topic=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id'],isset($lesson['subject_id'])?(int)$lesson['subject_id']:null);
   return ['lesson'=>$lesson,'event'=>$event,'reuse'=>$reuse,'match'=>$topic['match']];
 }
 
@@ -449,21 +461,11 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
   $saveGenerationKey=count($prepared)===1?$prepared[0]['generation_key']:studyGenerationKey($type,$want,$allowExtended,$want,$countMode);
   $cacheType=studyCacheType($type,$want,$allowExtended,$countMode);
   $cacheKey=studyOutputCacheKey($lessons,$cacheType);
-  $sharedCacheKey=sharedStudyOutputCacheKey($lessons,$cacheType);
   if(count($lessons)>1&&!$force){
     $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE user_id=? AND cache_key=? AND type=?');
     $query->execute([$userId,$cacheKey,$type]);
     $cached=$query->fetchColumn();
     if($cached!==false){
-      $sourceEvents=[];
-      foreach($lessons as $source)$sourceEvents[]=contentReuseAiSourceEvent($pdo,$source,'reused');
-      return['content'=>$cached,'cached'=>true,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
-    }
-    $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE cache_key=? AND type=? ORDER BY generated_at DESC LIMIT 1');
-    $query->execute([$sharedCacheKey,$type]);
-    $cached=$query->fetchColumn();
-    if($cached!==false){
-      storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$lessons,(string)$cached);
       $sourceEvents=[];
       foreach($lessons as $source)$sourceEvents[]=contentReuseAiSourceEvent($pdo,$source,'reused');
       return['content'=>$cached,'cached'=>true,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
@@ -479,14 +481,43 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
     $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode,$reuseInfo);
     if($content===null){
       if(!$token)return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
-      $generationError=null;
-      $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError,$countMode);
-      if($content===null){
-        $reason=$generationError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
-        return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$reason];
+      $materialOptions=[
+        'source_hash'=>(string)$lesson['content_hash'],
+        'source_version'=>(int)$lesson['version'],
+        'generation_key'=>$source['generation_key'],
+        'language'=>'auto',
+      ];
+      $materialOptions=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],$materialOptions);
+      $lockName=courseMaterialAcquireLock($pdo,courseMaterialContentKey((int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions));
+      try{
+        if(!$force){
+          $indexed=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions);
+          $validationError=null;
+          if($indexed&&validateStudyOutput($type,(string)$indexed['content'],$source['n'],$allowExtended,$validationError,(string)$source['text'])!==null
+            &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$indexed['content'],$source['n']))){
+            $content=(string)$indexed['content'];
+            if((int)$indexed['course_id']!==(int)$lesson['subject_id']||(int)$indexed['topic_id']!==(int)$lesson['id']){
+              persistSharedStudyOutput($pdo,$lesson,$type,$materialOptions,$content);
+            }
+            $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+          }
+        }
+        if($content===null){
+          $generationError=null;
+          $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError,$countMode);
+          if($content===null){
+            $reason=$generationError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
+            return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$reason];
+          }
+          courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions,$content);
+          $usedAi=true;
+          $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'generated');
+        }else{
+          $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo);
+        }
+      }finally{
+        courseMaterialReleaseLock($pdo,$lockName);
       }
-      $usedAi=true;
-      $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'generated');
     }else{
       $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo);
     }
@@ -498,7 +529,6 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
   $content=mergeStoredStudyContent($generated,$type);
   if($content===null)return['content'=>null,'cached'=>false,'combined'=>true,'error'=>'Stored outputs could not be combined.'];
   storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$generated,$content);
-  storeCombinedStudyOutput($pdo,$userId,$sharedCacheKey,$type,$generated,$content);
   return['content'=>$content,'cached'=>!$usedAi,'combined'=>true,'cache_key'=>$cacheKey,'generation_key'=>$saveGenerationKey,'n'=>array_sum(array_column($prepared,'n')),'source_events'=>$sourceEvents,'warning'=>implode(' ',$warnings),'error'=>null];
 }
 
@@ -515,6 +545,7 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
   $results=[];
   $requests=[];
   $sourceData=[];
+  $materialLocks=[];
   foreach($types as $type){
     $maximum=(int)($wanted[$type]??0);
     $countMode=$countModes[$type]??'fixed';
@@ -547,6 +578,39 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
       continue;
     }
 
+    $materialOptions=[
+      'source_hash'=>(string)$lesson['content_hash'],
+      'source_version'=>(int)$lesson['version'],
+      'generation_key'=>$source['generation_key'],
+      'language'=>'auto',
+    ];
+    $materialOptions=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],$materialOptions);
+    $contentKey=courseMaterialContentKey((int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions);
+    try{
+      $materialLocks[$type]=courseMaterialAcquireLock($pdo,$contentKey);
+    }catch(RuntimeException $lockError){
+      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$lockError->getMessage()];
+      continue;
+    }
+    if(!$force){
+      $cached=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions);
+      if($cached&&validateStudyOutput($type,(string)$cached['content'],$source['n'],$allowExtended,$validationError,(string)$source['text'])!==null
+        &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$cached['content'],$source['n']))){
+        if((int)$cached['course_id']!==(int)$lesson['subject_id']||(int)$cached['topic_id']!==(int)$lesson['id']){
+          persistSharedStudyOutput($pdo,$lesson,$type,$materialOptions,(string)$cached['content']);
+        }
+        courseMaterialReleaseLock($pdo,$materialLocks[$type]);
+        unset($materialLocks[$type]);
+        $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+        $results[$type]=[
+          'content'=>(string)$cached['content'],'cached'=>true,'combined'=>false,
+          'generation_key'=>$source['generation_key'],'n'=>$source['n'],
+          'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo)],
+          'warning'=>$warning,'error'=>null,
+        ];
+        continue;
+      }
+    }
     [$system,$user]=buildPrompt($type,$source['text'],$source['n'],$allowExtended);
     $requests[$type]=['system'=>$system,'user'=>$user];
     $sourceData[$type]=[
@@ -599,6 +663,12 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
       if($countError!==null){
         $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$countError];
       }else{
+        courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,[
+          'source_hash'=>(string)$lesson['content_hash'],
+          'source_version'=>(int)$lesson['version'],
+          'generation_key'=>(string)$data['source']['generation_key'],
+          'language'=>'auto',
+        ],$validated);
         $results[$type]=[
           'content'=>$validated,'cached'=>false,'combined'=>false,
           'generation_key'=>$data['source']['generation_key'],'n'=>$data['source']['n'],
@@ -650,8 +720,15 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
         'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'generated')],
         'warning'=>$data['warning'],'error'=>null,
       ];
+      courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,[
+        'source_hash'=>(string)$lesson['content_hash'],
+        'source_version'=>(int)$lesson['version'],
+        'generation_key'=>(string)$data['source']['generation_key'],
+        'language'=>'auto',
+      ],$validated);
     }
   }
+  foreach($materialLocks as $lockName)courseMaterialReleaseLock($pdo,$lockName);
   return $results;
 }
 
@@ -682,7 +759,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
       $cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
       if($cachedUnits!==null&&count($cachedUnits)>$microCapacity)$cachedUnits=null;
       if($cachedUnits!==null){
-        $match=contentReuseFindBestMatch($pdo,$lesson);
+        $match=contentReuseFindBestMatch($pdo,$lesson,(int)$lesson['subject_id']);
         $reuse=$match?[
           'original_lesson_id'=>(int)$match['id'],
           'original_user_id'=>(int)$match['user_id'],
@@ -696,11 +773,6 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
           'error'=>null,
         ];
       }else{
-        $topic=contentReuseEnsureTopicGroup($pdo,(int)$lesson['id']);
-        if(($topic['match_type']??'')==='similar'){
-          $novel=contentReuseNovelLessonSource($pdo,$lesson,(int)$topic['topic_group_id']);
-          if(trim($novel)!=='')$lesson['_novel_source']=$novel;
-        }
         $microSource=microLessonText($pdo,$userId,$lesson);
         if(microWordCount($microSource)<=10){
           $results['microlearning']=['content'=>null,'cached'=>false,'error'=>'We couldn\'t read text from this file.'];
@@ -720,6 +792,73 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
     foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
     return $results;
   }
+
+  $lockRequests=[];
+  foreach($missing as $type){
+    if($type==='microlearning'){
+      $options=[
+        'source_hash'=>(string)$lesson['content_hash'],
+        'source_version'=>(int)($lesson['version']??1),
+        'variant'=>['count_mode'=>'auto'],
+      ];
+    }else{
+      $source=$results[$type]['bundle_source'];
+      $options=[
+        'source_hash'=>(string)$lesson['content_hash'],
+        'source_version'=>(int)$lesson['version'],
+        'generation_key'=>(string)$source['generation_key'],
+        'language'=>'auto',
+      ];
+    }
+    $options=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],$options);
+    $lockRequests[$type]=[
+      'key'=>courseMaterialContentKey((int)$lesson['subject_id'],(int)$lesson['id'],$type,$options),
+      'options'=>$options,
+    ];
+  }
+  uasort($lockRequests,static function($left,$right){return strcmp($left['key'],$right['key']);});
+  $materialLocks=[];
+  try{
+    foreach($lockRequests as $type=>$request)$materialLocks[$type]=courseMaterialAcquireLock($pdo,$request['key']);
+  }catch(RuntimeException $lockError){
+    foreach($materialLocks as $lockName)courseMaterialReleaseLock($pdo,$lockName);
+    foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>$lockError->getMessage()];
+    return $results;
+  }
+
+  try{
+  if(!$force){
+    foreach($missing as $type){
+      $options=$lockRequests[$type]['options'];
+      if($type==='microlearning'){
+        $cached=courseMaterialFindLatest($pdo,(int)$lesson['subject_id'],'microlearning',(string)$lesson['content_hash'],['count_mode'=>'auto']);
+        $cachedUnits=$cached?json_decode((string)$cached['content'],true):null;
+        if(!is_array($cachedUnits)||!$cachedUnits||count($cachedUnits)>max(1,estimateStudyItemCapacity(microLessonText($pdo,$userId,$lesson))))continue;
+        $results[$type]=[
+          'content'=>$cachedUnits,'cached'=>true,
+          'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>null]],
+          'error'=>null,
+        ];
+      }else{
+        $source=$results[$type]['bundle_source'];
+        $cached=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$options);
+        $validationError=null;
+        if(!$cached||validateStudyOutput($type,(string)$cached['content'],(int)$source['n'],$allowExtended,$validationError,(string)$source['text'])===null)continue;
+        if((int)$cached['course_id']!==(int)$lesson['subject_id']||(int)$cached['topic_id']!==(int)$lesson['id']){
+          persistSharedStudyOutput($pdo,$lesson,$type,$options,(string)$cached['content']);
+        }
+        $results[$type]=[
+          'content'=>(string)$cached['content'],'cached'=>true,
+          'generation_key'=>(string)$source['generation_key'],'n'=>(int)$source['n'],
+          'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'reused')],
+          'warning'=>!empty($source['truncated'])?'Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.':'',
+          'error'=>null,
+        ];
+      }
+      $missing=array_values(array_diff($missing,[$type]));
+    }
+  }
+  if(!$missing)return $results;
 
   $lessonForPrompt=$results['microlearning_lesson']??$lesson;
   $promptSource=$sourceText??(string)$lesson['raw_text'];
@@ -757,13 +896,27 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
         $result['n']=(int)$source['n'];
         $result['warning']=$source['truncated']?'Only the first 3,000 words were used. Split the file into separate lessons for complete coverage.':'';
         $result['source_events']=[contentReuseAiSourceEvent($pdo,$lesson,'generated')];
+        courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,[
+          'source_hash'=>(string)$lesson['content_hash'],
+          'source_version'=>(int)$lesson['version'],
+          'generation_key'=>(string)$source['generation_key'],
+          'language'=>'auto',
+        ],(string)$result['content']);
       }
     }elseif($result['content']!==null){
       $result['source_events']=[['lesson'=>$results['microlearning_lesson']??$lesson,'event'=>'generated','reuse'=>null]];
+      courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],'microlearning',[
+        'source_hash'=>(string)$lesson['content_hash'],
+        'source_version'=>(int)($lesson['version']??1),
+        'variant'=>['count_mode'=>'auto'],
+      ],json_encode($result['content'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
     }
     $results[$type]=array_merge(['cached'=>false],$result);
   }
   return $results;
+  }finally{
+    foreach($materialLocks as $lockName)courseMaterialReleaseLock($pdo,$lockName);
+  }
 }
 
 function getCachedOutput(PDO $pdo,int $userId,string $type,array $lessons,int $want=0,bool $allowExtended=false,string $countMode='fixed'):?array{
@@ -779,19 +932,11 @@ function getCachedOutput(PDO $pdo,int $userId,string $type,array $lessons,int $w
   }
   $cacheType=studyCacheType($type,$want,$allowExtended,$countMode);
   $cacheKey=studyOutputCacheKey($lessons,$cacheType);
-  $sharedCacheKey=sharedStudyOutputCacheKey($lessons,$cacheType);
   if(count($lessons)>1){
     $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE user_id=? AND cache_key=? AND type=?');
     $query->execute([$userId,$cacheKey,$type]);
     $content=$query->fetchColumn();
     if($content!==false)return['content'=>$content,'cached'=>true,'combined'=>true,'warning'=>implode(' ',$warnings),'error'=>null];
-    $query=$pdo->prepare('SELECT content FROM combined_study_tools WHERE cache_key=? AND type=? ORDER BY generated_at DESC LIMIT 1');
-    $query->execute([$sharedCacheKey,$type]);
-    $content=$query->fetchColumn();
-    if($content!==false){
-      storeCombinedStudyOutput($pdo,$userId,$cacheKey,$type,$lessons,(string)$content);
-      return['content'=>$content,'cached'=>true,'combined'=>true,'warning'=>implode(' ',$warnings),'error'=>null];
-    }
   }
 
   $withContent=[];
@@ -866,6 +1011,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           $save=$pdo->prepare('INSERT INTO study_tools (lesson_id,type,content,source_hash,source_version,generation_key) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE content=VALUES(content),source_hash=VALUES(source_hash),source_version=VALUES(source_version),generation_key=VALUES(generation_key),generated_at=CURRENT_TIMESTAMP');
           foreach($pendingToSave as $type=>$pending){
             $save->execute([(int)$pendingLesson['id'],$type,$pending['content'],$pending['content_hash'],(int)$pending['source_version'],$pending['generation_key']]);
+            $materialQuery=$pdo->prepare('SELECT id FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=? LIMIT 1');
+            $materialQuery->execute([(int)$pendingLesson['id'],$type,$pending['content_hash'],(int)$pending['source_version'],$pending['generation_key']]);
+            $materialId=(int)$materialQuery->fetchColumn();
+            if($materialId>0)courseMaterialRegister($pdo,(int)$pendingLesson['subject_id'],(int)$pendingLesson['id'],$type,[
+              'source_hash'=>(string)$pending['content_hash'],
+              'source_version'=>(int)$pending['source_version'],
+              'generation_key'=>(string)$pending['generation_key'],
+              'language'=>'auto',
+            ],'study_tools',$materialId);
           }
           $pdo->commit();
           foreach(array_keys($pendingToSave) as $type)unset($_SESSION['pending_study_outputs'][$type]);
@@ -963,7 +1117,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           $cachedMicroUnits=$force?null:microLoad($pdo,$microLesson,null,'auto');
           if($cachedMicroUnits!==null&&count($cachedMicroUnits)>$microCapacity)$cachedMicroUnits=null;
           if(!$force&&$cachedMicroUnits!==null){
-            $match=contentReuseFindBestMatch($pdo,$microLesson);
+            $match=contentReuseFindBestMatch($pdo,$microLesson,(int)$microLesson['subject_id']);
             $reuse=$match?[
               'original_lesson_id'=>(int)$match['id'],
               'original_user_id'=>(int)$match['user_id'],
@@ -977,18 +1131,37 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           }elseif(!$AI_KEY){
             $outputErrors['microlearning']='AI is not configured. Add GEMINI_API_KEY to the .env file.';
           }else{
-            $topic=contentReuseEnsureTopicGroup($pdo,(int)$microLesson['id']);
-            if(($topic['match_type']??'')==='similar'){
-              $novel=contentReuseNovelLessonSource($pdo,$microLesson,(int)$topic['topic_group_id']);
-              if(trim($novel)!=='')$microLesson['_novel_source']=$novel;
-            }
             $generationError=null;
-            $generated=microGenerate($pdo,(int)$uid,$microLesson,$AI_KEY,$generationError,null,'auto');
-            logActivity($pdo,(int)$uid,'microlearning','ai',$generated===null?'error':'ok',$generationError);
+            $materialResult=getOrGenerateMaterial(
+              $pdo,
+              (int)$microLesson['subject_id'],
+              (int)$microLesson['id'],
+              'microlearning',
+              [
+                'source_hash'=>(string)$microLesson['content_hash'],
+                'source_version'=>(int)($microLesson['version']??1),
+                'variant'=>['count_mode'=>'auto'],
+              ],
+              static function() use ($pdo,$uid,$microLesson,$AI_KEY,&$generationError){
+                return microGenerate($pdo,(int)$uid,$microLesson,$AI_KEY,$generationError,null,'auto');
+              },
+              static function(array $units) use ($pdo,$microLesson){
+                microSave($pdo,$microLesson,$units,'auto');
+                $query=$pdo->prepare('SELECT id FROM micro_units WHERE lesson_id=? AND source_version=? AND count_mode=? AND unit_count=?');
+                $query->execute([(int)$microLesson['id'],(int)($microLesson['version']??1),'auto',count($units)]);
+                return ['storage_table'=>'micro_units','material_id'=>(int)$query->fetchColumn(),'already_registered'=>true];
+              },
+              $force
+            );
+            $generated=$materialResult['content'];
+            logActivity($pdo,(int)$uid,'microlearning',!empty($materialResult['cached'])?'cache':'ai',$generated===null?'error':'ok',$generationError);
             if($generated===null){
               $outputErrors['microlearning']=$generationError??'AI could not generate the units. Try again.';
+            }elseif(!empty($materialResult['cached'])){
+              contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','reused');
+              $microlearningStatus='Saved units reused';
+              $wasCached=true;
             }else{
-              microSave($pdo,$microLesson,$generated,'auto');
               contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','generated');
               if($force)microResetProgress($pdo,(int)$uid,$microLesson,count($generated),'auto');
               $microlearningStatus='Generated and saved';
@@ -1029,6 +1202,8 @@ if ($quizQs && count($quizQs) < 5) {
   $outputErrors['quiz']='This lesson is too short for a quiz. Add more content.';
 }
 $pendingSaveTypes=[];
+$autoSaveGeneratedOutputs=$_SERVER['REQUEST_METHOD']==='POST'&&($_POST['auto_save_outputs']??'')==='1'&&($_POST['action']??'generate')!=='save_outputs';
+$autoOpenStudyType=null;
 if($lesson){
   foreach($outputTypes as $type){
     $pending=$_SESSION['pending_study_outputs'][$type]??null;
@@ -1038,17 +1213,33 @@ if($lesson){
       $pendingSaveTypes[$type]=$pending;
     }
   }
+  if($autoSaveGeneratedOutputs)$pendingSaveTypes=array_intersect_key($pendingSaveTypes,array_flip($selectedTypes));
+  if($autoSaveGeneratedOutputs&&!$outputErrors&&!$pendingSaveTypes){
+    foreach($selectedTypes as $type){
+      if($type==='microlearning'&&$microlearningStatus!==''&&!isset($outputErrors[$type])){
+        $autoOpenStudyType=$type;
+        break;
+      }
+      if(in_array($type,$outputTypes,true)&&isset($outputResults[$type])&&!isset($outputErrors[$type])){
+        $autoOpenStudyType=$type;
+        break;
+      }
+    }
+  }
 }
 
 $showStatus=$_SERVER['REQUEST_METHOD']==='POST'||!empty($pendingSaveTypes);
+$showLessonGenerationScreen=$isLessonGenerationPage
+  &&($autoGenerateFromLesson||$autoSaveGeneratedOutputs&&!$outputErrors);
 $outputLabels=['explanation'=>'Summary','microlearning'=>'Microlearning','quiz'=>'Quiz','flashcard'=>'Flashcards'];
 $selectedOutputLabels=[];
 foreach($outputLabels as $type=>$label){
   if(in_array($type,$selectedTypes,true))$selectedOutputLabels[]=$label;
 }
 
-$pageTitle='AI Tools – StudiMate';
-$topbarTitle='AI Tools';
+$pageTitle=$isLessonGenerationPage?'Creating study materials – StudiMate':'AI Tools – StudiMate';
+$topbarTitle=$isLessonGenerationPage?'Creating study materials':'AI Tools';
+$topbarDescription=$isLessonGenerationPage?'':'Turn a lesson into a summary, Microlearning units, a quiz, or flashcards.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -1080,13 +1271,15 @@ include __DIR__ . '/../includes/sidebar.php';
   <form method="POST" id="aiGenerationForm" class="ai-generation-form">
         <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
         <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
+        <?php if($autoGenerateFromLesson):?><input type="hidden" name="auto_save_outputs" value="1"><?php endif;?>
     <div class="ai-generation-layout">
       <div class="ai-generation-left">
         <?=$aiLessonPicker?>
         <section class="card ai-generator-card">
           <div class="card-header"><h3>STUDY OUTPUT</h3></div>
           <div class="card-body">
-            <div class="output-picker ai-output-picker" role="group" aria-label="Study outputs">
+            <p class="text-sm text-muted" id="aiOutputHint" style="margin:0">Select one or more study outputs to generate.</p>
+            <div class="output-picker ai-output-picker" role="group" aria-label="Study outputs" aria-describedby="aiOutputHint">
               <?php foreach([
                 'explanation'=>['Summary','fa-align-left','Key ideas of the lesson in a short read.'],
                 'microlearning'=>['Microlearning','fa-bolt','Create short interactive units for this lesson.'],
@@ -1101,6 +1294,7 @@ include __DIR__ . '/../includes/sidebar.php';
               </label>
               <?php endforeach;?>
             </div>
+            <div class="ai-tools-disclaimer" role="note"><i class="fas fa-info-circle" aria-hidden="true"></i><span>AI-generated content may contain mistakes. Please verify important information.</span></div>
           </div>
         </section>
       </div>
@@ -1184,7 +1378,7 @@ include __DIR__ . '/../includes/sidebar.php';
   </div>
   <?php endif;?>
   <?php if($pendingSaveTypes):?>
-  <form method="POST" class="mb-4" style="margin-top:16px">
+  <form method="POST" id="pendingStudyOutputSaveForm" class="mb-4" style="margin-top:16px">
     <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
     <input type="hidden" name="action" value="save_outputs">
     <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
@@ -1199,16 +1393,26 @@ include __DIR__ . '/../includes/sidebar.php';
   </form>
   <?php endif;?>
   <?php endif;?>
-<?php $aiMainContent=ob_get_clean();ob_start();?>
+<?php $aiMainContent=ob_get_clean();$aiToolsBanner='';
+if($showLessonGenerationScreen){
+  $aiGenerationContent=$aiMainContent;
+  ob_start();?>
+  <section class="lesson-generation-screen" aria-labelledby="lessonGenerationTitle" aria-busy="true">
+    <span class="lesson-generation-spinner" aria-hidden="true"></span>
+    <h2 id="lessonGenerationTitle">Creating your study materials</h2>
+    <p>Saving <strong><?=htmlspecialchars($lesson['title']??'your lesson',ENT_QUOTES,'UTF-8')?></strong> to its course and generating <?=htmlspecialchars(implode(', ',$selectedOutputLabels),ENT_QUOTES,'UTF-8')?>.</p>
+    <p class="lesson-generation-status" data-generation-screen-status role="status" aria-live="polite">Preparing your lesson...</p>
+    <small>Please keep this page open. Your generated materials will be saved to the course automatically.</small>
+    <div hidden><?=$aiGenerationContent?></div>
+  </section>
+  <?php $aiMainContent=ob_get_clean();
+  ob_start();?>
   <div class="ai-tools-title">
-    <div class="ai-tools-title-heading"><?=$selectedLessons?'AI Study Tools':'AI Tools'?></div>
-    <?php if($selectedLessons):?>
-    <div class="ai-tools-title-context">Turn a lesson into a summary, Microlearning units, a quiz, or flashcards.</div>
-    <?php endif;?>
-    <div class="ai-tools-disclaimer" role="note"><i class="fas fa-info-circle" aria-hidden="true"></i><span>AI-generated content may contain mistakes. Please verify important information.</span></div>
+    <div class="ai-tools-title-heading">Preparing your course</div>
+    <div class="ai-tools-title-context">Your lesson and selected study materials are being saved.</div>
   </div>
-<?php
-$aiToolsBanner=ob_get_clean();
+  <?php $aiToolsBanner=ob_get_clean();
+}
 renderModulePageLayout([
   'banner'=>$aiToolsBanner,
   'content'=>$aiMainContent,
@@ -1217,8 +1421,20 @@ renderModulePageLayout([
 
 <?php
 $extraJs='document.querySelectorAll(".ai-output-option input").forEach(function(input){input.addEventListener("change",function(){var selected=Array.from(document.querySelectorAll(".ai-output-option input:checked")).map(function(item){return item.parentElement.querySelector(".ai-output-title").textContent.trim();});var outputSummary=document.querySelector("[data-ai-output-summary]");if(outputSummary)outputSummary.textContent=selected.join(", ")||"None selected";});});(function(){var form=document.getElementById("aiGenerationForm");if(!form)return;form.addEventListener("submit",async function(event){event.preventDefault();var button=form.querySelector("button[type=submit]");var status=form.querySelector("[data-ai-progress]");var stages=["Reading your lesson...","Writing study materials...","Checking answers...","Finishing up..."];var index=0;if(status){status.hidden=false;status.textContent=stages[index];}if(button)button.disabled=true;var timer=setInterval(function(){index=(index+1)%stages.length;if(status)status.textContent=stages[index];},3500);try{var response=await fetch(form.action||window.location.href,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}});var html=await response.text();if(!response.ok)throw new Error("Generation request failed ("+response.status+").");clearInterval(timer);document.open();document.write(html);document.close();}catch(error){clearInterval(timer);if(button)button.disabled=false;if(status)status.textContent=error.message||"Generation failed. Please try again.";}});})();';
+if($autoGenerateFromLesson)$extraJs.='var generationForm=document.getElementById("aiGenerationForm");if(generationForm)generationForm.requestSubmit();';
+if($autoSaveGeneratedOutputs&&!$outputErrors){
+  if($pendingSaveTypes)$extraJs.='var saveForm=document.getElementById("pendingStudyOutputSaveForm");if(saveForm)saveForm.requestSubmit();';
+  elseif($autoOpenStudyType){
+    $autoOpenUrl='study.php?lesson_id='.$lesson_id.'&tab='.urlencode($autoOpenStudyType).($autoOpenStudyType==='microlearning'?'&open=1':'');
+    $extraJs.='window.location.replace("'.$autoOpenUrl.'");';
+  }
+}
 if(!empty($pendingSaveTypes)){
-  $extraJs.="setTimeout(function(){window.location.href='ai_tools.php?lesson_id=".(int)$lesson_id."';},".(($pendingTtl+2)*1000).");";
+  $generationRoute=$isLessonGenerationPage?'generating.php':'ai_tools.php';
+  $extraJs.="setTimeout(function(){window.location.href='".$generationRoute."?lesson_id=".(int)$lesson_id."';},".(($pendingTtl+2)*1000).");";
+}
+if($showLessonGenerationScreen){
+  $extraJs.='(function(){var source=document.querySelector("[data-ai-progress]");var target=document.querySelector("[data-generation-screen-status]");if(!source||!target)return;var sync=function(){if(source.textContent.trim())target.textContent=source.textContent;};new MutationObserver(sync).observe(source,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});sync();})();';
 }
 include __DIR__ . '/../includes/footer.php';
 ?>

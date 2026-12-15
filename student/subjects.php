@@ -217,7 +217,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <?php endforeach;?>
 
     <button class="subject-add-card" type="button" data-open-subject-modal>
-      <span class="subject-add-icon"><i class="fas fa-plus" aria-hidden="true"></i></span>
+      <span class="subject-add-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
       <span>Add course</span>
     </button>
   </div>

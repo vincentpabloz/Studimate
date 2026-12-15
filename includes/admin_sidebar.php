@@ -3,18 +3,27 @@
 // Pages set $topbarTitle and $base before including this file, exactly like includes/sidebar.php.
 $_adminInitial = strtoupper(substr($_SESSION['user_name'] ?? 'A', 0, 1));
 $_adminPage = basename($_SERVER['PHP_SELF']);
-$_adminItems = [
-    'admin.php'            => ['Overview',           'fa-tachometer-alt'],
-    'admin_trends.php'     => ['Usage trends',       'fa-chart-line'],
-    'admin_lessons.php'    => ['Lesson inventory',   'fa-book'],
-    'admin_content_reuse.php' => ['Content reuse',   'fa-clone'],
-    'admin_course_progress.php' => ['Course progress','fa-graduation-cap'],
-    'admin_attempt_progress.php' => ['Attempt progress','fa-chart-line'],
-    'admin_health.php'     => ['System health',      'fa-heartbeat'],
-    'admin_users.php'      => ['User accounts',      'fa-users'],
-    'admin_feedback.php'   => ['Feedback',           'fa-comment-dots'],
-    'admin_activity.php'   => ['Activity log',       'fa-history'],
-    'admin_profile.php'    => ['Profile',            'fa-user'],
+$_adminGroups = [
+    'Home' => [
+        'admin.php' => ['Overview', 'fa-tachometer-alt'],
+    ],
+    'Students' => [
+        'admin_users.php' => ['Student accounts', 'fa-users'],
+        'admin_feedback.php' => ['Feedback', 'fa-comment-dots'],
+    ],
+    'Learning' => [
+        'admin_course_progress.php' => ['Course progress', 'fa-graduation-cap'],
+        'admin_attempt_progress.php' => ['Quiz activity', 'fa-chart-line'],
+    ],
+    'Content' => [
+        'admin_lessons.php' => ['Lesson library', 'fa-book'],
+        'admin_content_reuse.php' => ['Reused AI content', 'fa-clone'],
+    ],
+    'System' => [
+        'admin_trends.php' => ['AI & usage trends', 'fa-chart-line'],
+        'admin_health.php' => ['System health', 'fa-heartbeat'],
+        'admin_activity.php' => ['Activity log', 'fa-history'],
+    ],
 ];
 ?>
 <div class="app-layout">
@@ -32,13 +41,18 @@ $_adminItems = [
     </button>
   </div>
 
-  <nav class="sidebar-nav">
-    <?php foreach ($_adminItems as $_file => $_item): $_on = $_adminPage === $_file; ?>
+  <nav class="sidebar-nav admin-sidebar-nav" aria-label="Admin navigation">
+    <?php foreach ($_adminGroups as $_group => $_items): ?>
+    <div class="admin-nav-group">
+      <span class="admin-nav-group-title"><?=htmlspecialchars($_group)?></span>
+      <?php foreach ($_items as $_file => $_item): $_on = $_adminPage === $_file; ?>
     <div class="nav-item">
-      <a href="<?= $base ?? '' ?>admin/<?= $_file ?>" class="<?= $_on ? 'active' : '' ?>">
+      <a href="<?= $base ?? '' ?>admin/<?= $_file ?>" class="<?= $_on ? 'active' : '' ?>"<?= $_on ? ' aria-current="page"' : '' ?>>
         <i class="fas <?= $_item[1] ?>"></i> <?= htmlspecialchars($_item[0]) ?>
         <?php if ($_on): ?><span class="nav-dot"></span><?php endif; ?>
       </a>
+    </div>
+      <?php endforeach; ?>
     </div>
     <?php endforeach; ?>
   </nav>

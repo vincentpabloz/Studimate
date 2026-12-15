@@ -8,6 +8,7 @@ require __DIR__ . '/../../config/db.php';
 require __DIR__ . '/../../includes/content_helpers.php';
 require __DIR__ . '/../../includes/document_extractor.php';
 require __DIR__ . '/../../includes/embedding_helpers.php';
+require_once __DIR__ . '/../../includes/lesson_generation_flow.php';
 require_once __DIR__ . '/../../includes/content_reuse_helpers.php';
 
 $uid = (int)$_SESSION['user_id'];
@@ -24,6 +25,11 @@ function uploadError(string $message, int $subjectId)
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals($_SESSION['csrf_token'] ?? '', (string)($_POST['csrf_token'] ?? ''))) {
     uploadError('Your session expired. Reload and try again.', $subjectId);
+}
+$saveAndGenerate = ($_POST['save_and_generate'] ?? '') === '1';
+$generationTypes = normalizeLessonGenerationTypes($_POST['generate_types'] ?? []);
+if ($saveAndGenerate && !$generationTypes) {
+    uploadError('Choose at least one study output to generate.', $subjectId);
 }
 
 $subjectQuery = $pdo->prepare('SELECT id FROM subjects WHERE id=? AND user_id=?');
@@ -224,6 +230,12 @@ try {
         contentReuseEnsureTopicGroup($pdo, $lessonId);
     }
     $pdo->commit();
+
+    if ($saveAndGenerate) {
+        queueLessonGenerationRequest((int)$lessonId, $generationTypes);
+        header('Location: ../generating.php?lesson_id=' . (int)$lessonId . '&tab=' . urlencode($generationTypes[0]));
+        exit;
+    }
 
     $_SESSION['upload_success'] = $existingLesson
         ? 'Document saved separately and linked to existing lesson “' . $existingLesson['title'] . '”.'
