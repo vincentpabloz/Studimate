@@ -6,20 +6,19 @@ require_once __DIR__ . '/../includes/course_helpers.php';
 require_once __DIR__ . '/../includes/page_layout.php';
 $uid=$_SESSION['user_id'];
 
-$profileQuery=$pdo->prepare('SELECT nickname, age, university, major, course, course_other, profile_completed FROM users WHERE id=?');
+$profileQuery=$pdo->prepare('SELECT nickname, age, university, major, profile_completed FROM users WHERE id=?');
 $profileQuery->execute([(int)$uid]);
 $profileSetup=$profileQuery->fetch();
 $profileSetupRequired=$profileSetup&&(int)$profileSetup['profile_completed']===0;
 $profileSetupError='';
+$storedMajor=(string)($profileSetup['major']??'');
 $profileSetupInput=array_map(
   static function($value){return is_scalar($value)?(string)$value:'';},
   [
     'nickname'=>$_POST['nickname']??($profileSetup['nickname']??''),
     'age'=>$_POST['age']??($profileSetup['age']??''),
     'school'=>$_POST['school']??($profileSetup['university']??''),
-    'major'=>$_POST['major']??($profileSetup['major']??''),
-    'course'=>$_POST['course']??($profileSetup['course']??''),
-    'course_other'=>$_POST['course_other']??($profileSetup['course_other']??''),
+    'major'=>$_POST['major']??$storedMajor,
   ]
 );
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
@@ -33,22 +32,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='complete_profi
     $profileSetupError='Enter an age between 5 and 120.';
   }elseif(trim((string)$profileSetupInput['school'])===''||mb_strlen(trim((string)$profileSetupInput['school']))>150){
     $profileSetupError='Enter your school (150 characters or fewer).';
-  }elseif(!isStudimateCourse(trim((string)$profileSetupInput['course']))){
-    $profileSetupError='Choose a valid board exam course.';
-  }elseif(mb_strlen(trim((string)$profileSetupInput['course_other']))>150||mb_strlen(trim((string)$profileSetupInput['major']))>150){
-    $profileSetupError='Course and major details must be 150 characters or fewer.';
+  }elseif(mb_strlen(trim((string)$profileSetupInput['major']))>150){
+    $profileSetupError='Major or program must be 150 characters or fewer.';
   }else{
     $nickname=trim((string)$profileSetupInput['nickname']);
-    $course=trim((string)$profileSetupInput['course']);
-    $courseOther=trim((string)$profileSetupInput['course_other']);
-    $saveProfile=$pdo->prepare('UPDATE users SET nickname=?, age=?, university=?, major=?, course=?, course_other=?, profile_completed=1 WHERE id=?');
+    $major=trim((string)$profileSetupInput['major']);
+    $saveProfile=$pdo->prepare('UPDATE users SET nickname=?, age=?, university=?, major=?, profile_completed=1 WHERE id=?');
     $saveProfile->execute([
       $nickname,
       (int)$profileSetupInput['age'],
       trim((string)$profileSetupInput['school']),
-      trim((string)$profileSetupInput['major']),
-      $course,
-      $course==='Other'&&$courseOther!==''?$courseOther:null,
+      $major,
       (int)$uid,
     ]);
     $_SESSION['user_name']=$nickname;
@@ -194,7 +188,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <?php if($profileSetupRequired):?>
     <button type="button" class="profile-setup-trigger" data-profile-setup-open>
       <i class="fas fa-user-circle" aria-hidden="true"></i>
-      <span><strong>Complete your profile</strong><small>Add your nickname, age, school, and course</small></span>
+      <span><strong>Complete your profile</strong><small>Add your nickname, age, school, and major/program</small></span>
       <i class="fas fa-arrow-right profile-setup-trigger-arrow" aria-hidden="true"></i>
     </button>
     <dialog class="profile-setup-dialog" id="profileSetupDialog" aria-labelledby="profileSetupTitle" data-open-on-load="true">
@@ -227,21 +221,14 @@ include __DIR__ . '/../includes/sidebar.php';
             <input id="profileSetupSchool" type="text" name="school" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['school'])?>" maxlength="150" autocomplete="organization" required>
           </div>
           <div class="form-group">
-            <label for="profileSetupCourse">Board exam course</label>
-            <select id="profileSetupCourse" name="course" class="form-control" required>
-              <option value="">Choose your course</option>
-              <?php foreach(STUDIMATE_COURSES as $courseOption):?>
-              <option value="<?=htmlspecialchars($courseOption,ENT_QUOTES,'UTF-8')?>" <?=($profileSetupInput['course']??'')===$courseOption?'selected':''?>><?=htmlspecialchars($courseOption,ENT_QUOTES,'UTF-8')?></option>
-              <?php endforeach;?>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="profileSetupCourseOther">If you selected Other, specify your course</label>
-            <input id="profileSetupCourseOther" type="text" name="course_other" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['course_other'])?>" maxlength="150">
-          </div>
-          <div class="form-group">
             <label for="profileSetupMajor">Major / program</label>
-            <input id="profileSetupMajor" type="text" name="major" class="form-control" value="<?=htmlspecialchars((string)$profileSetupInput['major'])?>" maxlength="150">
+            <input id="profileSetupMajor" type="text" name="major" class="form-control" list="setupMajorProgramSuggestions" value="<?=htmlspecialchars((string)$profileSetupInput['major'],ENT_QUOTES,'UTF-8')?>" maxlength="150" placeholder="Enter your major or program">
+            <datalist id="setupMajorProgramSuggestions">
+              <?php foreach(studimateMajorProgramSuggestions() as $program):?>
+              <option value="<?=htmlspecialchars($program,ENT_QUOTES,'UTF-8')?>">
+              <?php endforeach;?>
+            </datalist>
+            <small class="text-sm text-muted">Choose a suggestion or type another major or program.</small>
           </div>
         </div>
         <div class="modal-footer">
@@ -274,7 +261,7 @@ include __DIR__ . '/../includes/sidebar.php';
 <?php $dashboardSummary=ob_get_clean();ob_start();?>
   <!-- SUBJECTS -->
   <div class="section-header mb-4">
-    <span class="section-title">My Courses</span>
+    <span class="section-title">My Subjects</span>
     <a href="subjects.php" class="section-link">All <i class="fas fa-chevron-right"></i></a>
   </div>
 
@@ -283,16 +270,16 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="card-body">
       <div class="empty-state">
         <i class="fas fa-book-open"></i>
-        <h4>No courses yet</h4>
-        <p>Add your first course to start studying.</p>
+        <h4>No subjects yet</h4>
+        <p>Add your first subject to start studying.</p>
         <a href="subjects.php" class="btn btn-primary btn-pill mt-4" style="width:auto;padding:10px 24px">
-          <i class="fas fa-plus"></i> Add Course
+          <i class="fas fa-plus"></i> Add Subject
         </a>
       </div>
     </div>
   </div>
   <?php else:?>
-  <div class="subjects-grid dashboard-subjects-grid mb-6" role="region" aria-label="My courses">
+  <div class="subjects-grid dashboard-subjects-grid mb-6" role="region" aria-label="My subjects">
     <?php
     $icons=['📘','📗','📕','📙','📓','📔'];
     foreach($subjectList as $i=>$s):

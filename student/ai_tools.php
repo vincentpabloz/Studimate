@@ -1400,15 +1400,15 @@ if($showLessonGenerationScreen){
   <section class="lesson-generation-screen" aria-labelledby="lessonGenerationTitle" aria-busy="true">
     <span class="lesson-generation-spinner" aria-hidden="true"></span>
     <h2 id="lessonGenerationTitle">Creating your study materials</h2>
-    <p>Saving <strong><?=htmlspecialchars($lesson['title']??'your lesson',ENT_QUOTES,'UTF-8')?></strong> to its course and generating <?=htmlspecialchars(implode(', ',$selectedOutputLabels),ENT_QUOTES,'UTF-8')?>.</p>
+    <p>Saving <strong><?=htmlspecialchars($lesson['title']??'your lesson',ENT_QUOTES,'UTF-8')?></strong> to its subject and generating <?=htmlspecialchars(implode(', ',$selectedOutputLabels),ENT_QUOTES,'UTF-8')?>.</p>
     <p class="lesson-generation-status" data-generation-screen-status role="status" aria-live="polite">Preparing your lesson...</p>
-    <small>Please keep this page open. Your generated materials will be saved to the course automatically.</small>
+    <small>Please keep this page open. Your generated materials will be saved to the subject automatically.</small>
     <div hidden><?=$aiGenerationContent?></div>
   </section>
   <?php $aiMainContent=ob_get_clean();
   ob_start();?>
   <div class="ai-tools-title">
-    <div class="ai-tools-title-heading">Preparing your course</div>
+    <div class="ai-tools-title-heading">Preparing your subject</div>
     <div class="ai-tools-title-context">Your lesson and selected study materials are being saved.</div>
   </div>
   <?php $aiToolsBanner=ob_get_clean();

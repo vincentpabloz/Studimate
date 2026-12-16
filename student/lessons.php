@@ -384,7 +384,7 @@ renderModulePageLayout([
           </div>
           <div class="lesson-save-generate-progress" id="lessonSaveGenerateProgress" role="status" aria-live="polite" hidden>
             <span class="lesson-save-generate-spinner" aria-hidden="true"></span>
-            <span><strong>Saving your lesson...</strong><small>Your selected study materials will be generated and saved to this course.</small></span>
+            <span><strong>Saving your lesson...</strong><small>Your selected study materials will be generated and saved to this subject.</small></span>
           </div>
         </div>
         <?php else:?>

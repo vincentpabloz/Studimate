@@ -21,6 +21,16 @@ expectMaterialKeySame(
     courseMaterialProgramKey(' bs   psychology '),
     'Program keys should ignore case and repeated whitespace.'
 );
+expectMaterialKeySame(
+    courseMaterialProgramKey('Computer Science'),
+    courseMaterialProgramKey(' computer   science '),
+    'Free-text program names should normalize case and repeated whitespace.'
+);
+expectMaterialKeySame(
+    courseMaterialProgramKey(''),
+    courseMaterialProgramKey('   '),
+    'Students without a saved major should still have a stable material key.'
+);
 $key = courseMaterialContentKey(10, 20, 'summary', $baseOptions);
 expectMaterialKeySame($key, courseMaterialContentKey(10, 20, 'summary', $baseOptions), 'Identical course material requests must have stable keys.');
 

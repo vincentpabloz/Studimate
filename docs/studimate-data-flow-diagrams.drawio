@@ -1,0 +1,510 @@
+<mxfile host="65bd71144e">
+    <diagram id="level0" name="Level 0 - Whole System">
+        <mxGraphModel dx="1173" dy="923" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="800" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="l0-title" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;" value="LEVEL 0 - STUDIMATE WHOLE SYSTEM" vertex="1">
+                    <mxGeometry height="40" width="480" x="360" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-student" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" value="Student" vertex="1">
+                    <mxGeometry height="70" width="160" x="40" y="320" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-admin" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" value="Administrator" vertex="1">
+                    <mxGeometry height="70" width="160" x="40" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-ai" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=16;" value="AI Study Service" vertex="1">
+                    <mxGeometry height="70" width="160" x="1000" y="260" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-email" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=16;" value="Email Service" vertex="1">
+                    <mxGeometry height="70" width="160" x="1000" y="480" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-system" parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=18;" value="&lt;b&gt;0&lt;/b&gt;&lt;br&gt;Studimate&lt;br&gt;Study System" vertex="1">
+                    <mxGeometry height="260" width="260" x="470" y="280" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e1" edge="1" parent="1" source="l0-student" style="endArrow=block;html=1;rounded=0;" target="l0-system" value="login, profile and subject details">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e2" edge="1" parent="1" source="l0-student" style="endArrow=block;html=1;rounded=0;" target="l0-system" value="lesson files, quiz answers and feedback">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e3" edge="1" parent="1" source="l0-system" style="endArrow=block;html=1;rounded=0;" target="l0-student" value="study materials, results and reminders">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e4" edge="1" parent="1" source="l0-admin" style="endArrow=block;html=1;rounded=0;" target="l0-system" value="account and content actions">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e5" edge="1" parent="1" source="l0-system" style="endArrow=block;html=1;rounded=0;" target="l0-admin" value="usage and learning reports">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e6" edge="1" parent="1" source="l0-system" style="endArrow=block;html=1;rounded=0;" target="l0-ai" value="lesson content">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e7" edge="1" parent="1" source="l0-ai" style="endArrow=block;html=1;rounded=0;" target="l0-system" value="summaries, quizzes and learning units">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e8" edge="1" parent="1" source="l0-system" style="endArrow=block;html=1;rounded=0;" target="l0-email" value="reminder request">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l0-e9" edge="1" parent="1" source="l0-email" style="endArrow=block;html=1;rounded=0;" target="l0-system" value="sent reminder status">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="level1" name="Level 1 - Main Activities">
+        <mxGraphModel dx="1488" dy="1171" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="900" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="l1-title" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;" value="LEVEL 1 - MAIN ACTIVITIES" vertex="1">
+                    <mxGeometry height="40" width="500" x="500" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-student" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" value="Student" vertex="1">
+                    <mxGeometry height="60" width="130" x="30" y="330" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-admin" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" value="Administrator" vertex="1">
+                    <mxGeometry height="60" width="130" x="30" y="700" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-ai" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" value="AI Study Service" vertex="1">
+                    <mxGeometry height="60" width="150" x="1320" y="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-email" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" value="Email Service" vertex="1">
+                    <mxGeometry height="60" width="150" x="1320" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-accounts" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" value="&lt;b&gt;1.0&lt;/b&gt;&lt;br&gt;Manage Accounts" vertex="1">
+                    <mxGeometry height="110" width="180" x="280" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-lessons" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" value="&lt;b&gt;2.0&lt;/b&gt;&lt;br&gt;Manage Subjects and Lessons" vertex="1">
+                    <mxGeometry height="110" width="180" x="280" y="320" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-tools" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" value="&lt;b&gt;3.0&lt;/b&gt;&lt;br&gt;Create Study Materials" vertex="1">
+                    <mxGeometry height="110" width="180" x="630" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-progress" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" value="&lt;b&gt;4.0&lt;/b&gt;&lt;br&gt;Track Learning Progress" vertex="1">
+                    <mxGeometry height="110" width="180" x="630" y="320" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-reviews" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" value="&lt;b&gt;5.0&lt;/b&gt;&lt;br&gt;Schedule Reviews" vertex="1">
+                    <mxGeometry height="110" width="180" x="970" y="520" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-reports" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" value="&lt;b&gt;6.0&lt;/b&gt;&lt;br&gt;Manage Feedback and Reports" vertex="1">
+                    <mxGeometry height="110" width="180" x="630" y="680" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-users" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="User Accounts" vertex="1">
+                    <mxGeometry height="60" width="160" x="280" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-subjects" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Subjects" vertex="1">
+                    <mxGeometry height="60" width="160" x="280" y="470" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-lessonsdb" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Lessons and Documents" vertex="1">
+                    <mxGeometry height="60" width="180" x="500" y="470" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-toolsdb" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Study Materials" vertex="1">
+                    <mxGeometry height="60" width="160" x="970" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-quiz" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Quiz Results" vertex="1">
+                    <mxGeometry height="60" width="160" x="970" y="320" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-progressdb" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Learning Progress" vertex="1">
+                    <mxGeometry height="60" width="160" x="970" y="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-reviewsdb" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Review Schedule" vertex="1">
+                    <mxGeometry height="60" width="160" x="970" y="640" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-feedback" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="Feedback" vertex="1">
+                    <mxGeometry height="60" width="160" x="630" y="810" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-activity" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" value="System Activity" vertex="1">
+                    <mxGeometry height="60" width="160" x="820" y="810" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e1" edge="1" parent="1" source="l1-student" style="endArrow=block;html=1;rounded=0;" target="l1-accounts" value="login and profile details">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e2" edge="1" parent="1" source="l1-student" style="endArrow=block;html=1;rounded=0;" target="l1-lessons" value="subject and document details">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e3" edge="1" parent="1" source="l1-student" style="endArrow=block;html=1;rounded=0;" target="l1-progress" value="quiz answers">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e4" edge="1" parent="1" source="l1-progress" style="endArrow=block;html=1;rounded=0;" target="l1-student" value="results and recommendations">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e5" edge="1" parent="1" source="l1-student" style="endArrow=block;html=1;rounded=0;" target="l1-reports" value="feedback">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e6" edge="1" parent="1" source="l1-lessons" style="endArrow=block;html=1;rounded=0;" target="l1-tools" value="lesson text">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e7" edge="1" parent="1" source="l1-tools" style="endArrow=block;html=1;rounded=0;" target="l1-ai" value="lesson text request">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e8" edge="1" parent="1" source="l1-ai" style="endArrow=block;html=1;rounded=0;" target="l1-tools" value="generated study materials">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e9" edge="1" parent="1" source="l1-reviews" style="endArrow=block;html=1;rounded=0;" target="l1-email" value="reminder request">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e10" edge="1" parent="1" source="l1-email" style="endArrow=block;html=1;rounded=0;" target="l1-reviews" value="sent status">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e11" edge="1" parent="1" source="l1-progress" style="endArrow=block;html=1;rounded=0;" target="l1-reviews" value="lesson completed">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e12" edge="1" parent="1" source="l1-admin" style="endArrow=block;html=1;rounded=0;" target="l1-reports" value="report request">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1-e13" edge="1" parent="1" source="l1-reports" style="endArrow=block;html=1;rounded=0;" target="l1-admin" value="learning and usage reports">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="level2accounts" name="Level 2 - Accounts and Lessons">
+        <mxGraphModel dx="1426" dy="842" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="900" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="l2a-title" value="LEVEL 2 - ACCOUNT, SUBJECT AND LESSON ACTIVITIES" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="20" width="700" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-student" value="Student" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+                    <mxGeometry x="30" y="380" width="130" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-register" value="1.1&lt;br&gt;Check Registration" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="100" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-login" value="1.2&lt;br&gt;Verify Login" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="220" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-profile" value="1.3&lt;br&gt;Save Profile" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="340" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-reset" value="1.4&lt;br&gt;Prepare Password Reset" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="460" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-change" value="1.5&lt;br&gt;Change Password" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="580" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-subject" value="2.1&lt;br&gt;Add Subject" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="100" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-upload" value="2.2&lt;br&gt;Upload Document" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="220" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-read" value="2.3&lt;br&gt;Read Document Text" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="340" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-save" value="2.4&lt;br&gt;Save Lesson" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="460" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-organize" value="2.5&lt;br&gt;Organize Lesson Sections" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="600" y="580" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-users" value="User Accounts" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="430" y="220" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-resetdb" value="Password Reset Records" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="430" y="470" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-subjectdb" value="Subjects" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="860" y="100" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-documentdb" value="Uploaded Documents" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="860" y="220" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-lessondb" value="Lesson Text" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="860" y="460" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e1" value="registration details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-register">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e2" value="new account" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-register" target="l2a-users">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e3" value="login details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-login">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e4" value="account information" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-users" target="l2a-login">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e5" value="profile details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-profile">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e6" value="save profile" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-profile" target="l2a-users">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e7" value="forgot password request" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-reset">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e8" value="reset request" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-reset" target="l2a-resetdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e9" value="new password" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-change">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e10" value="updated password" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-change" target="l2a-users">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e11" value="subject name" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-subject">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e12" value="subject details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-subject" target="l2a-subjectdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e13" value="lesson document" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-student" target="l2a-upload">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e14" value="document information" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-upload" target="l2a-documentdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e15" value="document text" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-documentdb" target="l2a-read">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e16" value="lesson text" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-read" target="l2a-save">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e17" value="saved lesson" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-save" target="l2a-lessondb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2a-e18" value="organized sections" style="endArrow=block;html=1;" edge="1" parent="1" source="l2a-lessondb" target="l2a-organize">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="level2study" name="Level 2 - Study and Progress">
+        <mxGraphModel dx="1426" dy="842" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="900" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="l2s-title" value="LEVEL 2 - STUDY MATERIALS AND LEARNING PROGRESS" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="20" width="700" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-student" value="Student" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+                    <mxGeometry x="30" y="350" width="130" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-ai" value="AI Study Service" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1">
+                    <mxGeometry x="1320" y="220" width="150" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-choose" value="3.1&lt;br&gt;Choose Lesson" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="120" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-request" value="3.2&lt;br&gt;Request Study Materials" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="240" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-make" value="3.3&lt;br&gt;Prepare Generated Materials" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="360" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-save" value="3.4&lt;br&gt;Save Study Materials" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="480" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-answer" value="4.1&lt;br&gt;Submit Quiz Answers" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="650" y="120" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-check" value="4.2&lt;br&gt;Check Answers" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="650" y="240" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-score" value="4.3&lt;br&gt;Calculate Score" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="650" y="360" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-result" value="4.4&lt;br&gt;Save Quiz Result" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="650" y="480" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-progress" value="4.5&lt;br&gt;Update Daily Progress" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="650" y="600" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-recommend" value="4.6&lt;br&gt;Suggest Next Lesson" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="650" y="720" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-lessondb" value="Lesson Text" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="440" y="130" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-toolsdb" value="Study Materials" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="440" y="490" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-quizdb" value="Quiz Results" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="900" y="480" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-progressdb" value="Learning Progress" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="900" y="610" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-recommenddb" value="Recommendations" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="900" y="730" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e1" value="selected lesson" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-student" target="l2s-choose">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e2" value="lesson text" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-lessondb" target="l2s-request">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e3" value="lesson content" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-request" target="l2s-ai">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e4" value="generated materials" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-ai" target="l2s-make">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e5" value="study materials" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-make" target="l2s-save">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e6" value="saved materials" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-save" target="l2s-toolsdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e7" value="study materials" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-toolsdb" target="l2s-student">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e8" value="quiz answers" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-student" target="l2s-answer">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e9" value="answers" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-answer" target="l2s-check">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e10" value="checked answers" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-check" target="l2s-score">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e11" value="quiz score" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-score" target="l2s-result">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e12" value="quiz record" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-result" target="l2s-quizdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e13" value="completed activity" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-score" target="l2s-progress">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e14" value="daily progress" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-progress" target="l2s-progressdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e15" value="progress details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-progress" target="l2s-recommend">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e16" value="saved recommendation" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-recommend" target="l2s-recommenddb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2s-e17" value="lesson recommendation" style="endArrow=block;html=1;" edge="1" parent="1" source="l2s-recommenddb" target="l2s-student">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="level2reminders" name="Level 2 - Reminders and Reports">
+        <mxGraphModel dx="1426" dy="842" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="900" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="l2r-title" value="LEVEL 2 - REMINDERS, FEEDBACK AND REPORTS" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="20" width="700" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-student" value="Student" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+                    <mxGeometry x="30" y="270" width="130" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-admin" value="Administrator" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+                    <mxGeometry x="30" y="650" width="130" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-email" value="Email Service" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1">
+                    <mxGeometry x="1320" y="260" width="150" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-check" value="5.1&lt;br&gt;Check Due Reviews" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="120" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-date" value="5.2&lt;br&gt;Set Next Review Date" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="240" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-save" value="5.3&lt;br&gt;Save Review Schedule" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="360" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-send" value="5.4&lt;br&gt;Send Reminder Request" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="220" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-record" value="5.5&lt;br&gt;Record Sent Reminder" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="360" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-feedback" value="6.1&lt;br&gt;Submit Feedback" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="600" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-savefeedback" value="6.2&lt;br&gt;Save Feedback" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="720" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-collect" value="6.3&lt;br&gt;Collect Activity Data" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="600" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-prepare" value="6.4&lt;br&gt;Prepare Reports" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="620" y="720" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-show" value="6.5&lt;br&gt;Show Report" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" vertex="1" parent="1">
+                    <mxGeometry x="920" y="720" width="170" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-results" value="Quiz Results" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="440" y="120" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-scheduledb" value="Review Schedule" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="440" y="370" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-feedbackdb" value="Feedback" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="440" y="730" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-activity" value="System Activity" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="920" y="600" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-users" value="User Accounts" style="shape=datastore;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" vertex="1" parent="1">
+                    <mxGeometry x="920" y="500" width="140" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e1" value="past quiz scores" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-results" target="l2r-check">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e2" value="lesson due for review" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-check" target="l2r-date">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e3" value="next review date" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-date" target="l2r-save">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e4" value="saved schedule" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-save" target="l2r-scheduledb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e5" value="due students" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-scheduledb" target="l2r-send">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e6" value="reminder details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-send" target="l2r-email">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e7" value="sent status" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-email" target="l2r-record">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e8" value="reminder record" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-record" target="l2r-scheduledb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e9" value="review date" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-scheduledb" target="l2r-student">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e10" value="feedback or complaint" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-student" target="l2r-feedback">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e11" value="feedback details" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-feedback" target="l2r-savefeedback">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e12" value="saved feedback" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-savefeedback" target="l2r-feedbackdb">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e13" value="usage information" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-activity" target="l2r-collect">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e14" value="quiz information" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-results" target="l2r-collect">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e15" value="account information" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-users" target="l2r-collect">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e16" value="report information" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-collect" target="l2r-prepare">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e17" value="learning and usage report" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-prepare" target="l2r-show">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e18" value="report request" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-admin" target="l2r-show">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2r-e19" value="report" style="endArrow=block;html=1;" edge="1" parent="1" source="l2r-show" target="l2r-admin">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

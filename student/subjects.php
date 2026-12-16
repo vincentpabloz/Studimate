@@ -20,12 +20,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }elseif($action==='delete'){
     $subjectId=filter_var($_POST['subject_id']??null,FILTER_VALIDATE_INT);
     if($subjectId===false||$subjectId===null||$subjectId<1){
-      $pageErr='Select a valid course to delete.';
+      $pageErr='Select a valid subject to delete.';
     }else{
       $del=$pdo->prepare("DELETE FROM subjects WHERE id=? AND user_id=? LIMIT 1");
       $del->execute([$subjectId,$uid]);
       if($del->rowCount()!==1){
-        $pageErr='The selected course was not found or could not be deleted.';
+        $pageErr='The selected subject was not found or could not be deleted.';
       }else{
         header("Location: subjects.php?deleted=1");exit;
       }
@@ -36,15 +36,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $cur->execute([$id,$uid]);$current=$cur->fetch();
     $name=trim($_POST['subject_name']??'');
     $code=trim($_POST['subject_code']??'');
-    if(!$current){$pageErr='Course not found.';}
-    elseif($name===''){$pageErr='Course name is required.';}
-    elseif(mb_strlen($name)>150||mb_strlen($code)>50){$pageErr='Course name or code is too long.';}
+    if(!$current){$pageErr='Subject not found.';}
+    elseif($name===''){$pageErr='Subject name is required.';}
+    elseif(mb_strlen($name)>150||mb_strlen($code)>50){$pageErr='Subject name or code is too long.';}
     else{
       $color=in_array($_POST['color']??'',$colors,true)?$_POST['color']:$current['color'];
       $icon=in_array($_POST['icon']??'',$icons,true)?$_POST['icon']:$current['icon'];
       $dup=$pdo->prepare("SELECT id FROM subjects WHERE user_id=? AND subject_name=? AND id<>?");
       $dup->execute([$uid,$name,$id]);
-      if($dup->fetch()){$pageErr='You already have a course with that name.';}
+      if($dup->fetch()){$pageErr='You already have a subject with that name.';}
       else{
         $upd=$pdo->prepare("UPDATE subjects SET subject_name=?,subject_code=?,color=?,icon=? WHERE id=? AND user_id=?");
         $upd->execute([$name,$code,$color,$icon,$id,$uid]);
@@ -56,12 +56,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $code=trim($_POST['subject_code']??'');
     $color=in_array($_POST['color']??'',$colors,true)?$_POST['color']:$colors[0];
     $icon=in_array($_POST['icon']??'',$icons,true)?$_POST['icon']:$icons[0];
-    if(!$name){$err='Course name is required.';}
-    elseif(mb_strlen($name)>150||mb_strlen($code)>50){$err='Course name or code is too long.';}
+    if(!$name){$err='Subject name is required.';}
+    elseif(mb_strlen($name)>150||mb_strlen($code)>50){$err='Subject name or code is too long.';}
     else{
       $chk=$pdo->prepare("SELECT id FROM subjects WHERE user_id=? AND subject_name=? LIMIT 1");
       $chk->execute([$uid,$name]);
-      if($chk->fetchColumn()!==false){$err='You already have a course with that name.';}
+      if($chk->fetchColumn()!==false){$err='You already have a subject with that name.';}
       else{
         ensureStudiMatePerformanceIndexes($pdo);
         $ins=$pdo->prepare("INSERT INTO subjects (user_id,subject_name,subject_code,color,icon) VALUES (?,?,?,?,?)");
@@ -96,45 +96,45 @@ $stmt=$pdo->prepare("
 $stmt->execute([$uid]);$subjects=$stmt->fetchAll();
 $newSubjectId=isset($_GET['added'])?(int)$_GET['added']:0;
 
-$pageTitle='Courses – StudiMate';
+$pageTitle='Subjects – StudiMate';
 $topbarTitle='StudiMate';
-$topbarDescription='Organize your courses and choose one to continue studying.';
+$topbarDescription='Organize your subjects and choose one to continue studying.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>
 <?php ob_start();?>
   <div class="subjects-toolbar">
     <div class="subjects-heading">
-      <h2>Courses</h2>
-      <p><?=count($subjects)?> course<?=count($subjects)===1?'':'s'?> · pick one to keep studying</p>
+      <h2>Subjects</h2>
+      <p><?=count($subjects)?> subject<?=count($subjects)===1?'':'s'?> · pick one to keep studying</p>
     </div>
     <div class="subjects-controls">
       <button class="btn btn-primary subjects-new-button" type="button" data-open-subject-modal>
-        <i class="fas fa-plus" aria-hidden="true"></i> New course
+        <i class="fas fa-plus" aria-hidden="true"></i> New subject
       </button>
     </div>
   </div>
 <?php $subjectsBanner=ob_get_clean();ob_start();?>
   <?php if(isset($_GET['added'])):?>
-  <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i>Course added!</div>
+  <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i>Subject added!</div>
   <?php endif;?>
   <?php if(isset($_GET['updated'])):?>
-  <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i>Course updated!</div>
+  <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i>Subject updated!</div>
   <?php endif;?>
   <?php if($pageErr):?>
   <div class="alert alert-danger mb-4"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($pageErr)?></div>
   <?php endif;?>
   <?php if(isset($_GET['deleted'])):?>
-  <div class="alert alert-danger mb-4"><i class="fas fa-trash"></i>Course deleted.</div>
+  <div class="alert alert-danger mb-4"><i class="fas fa-trash"></i>Subject deleted.</div>
   <?php endif;?>
 
   <div class="subjects-controls">
     <label class="subjects-search">
       <i class="fas fa-search" aria-hidden="true"></i>
-      <input type="search" id="subjectSearch" placeholder="Search courses" aria-label="Search courses">
+      <input type="search" id="subjectSearch" placeholder="Search subjects" aria-label="Search subjects">
     </label>
     <label class="subjects-sort-label">
-      <span class="sr-only">Sort courses</span>
+      <span class="sr-only">Sort subjects</span>
       <select id="subjectSort" class="subjects-sort">
         <option value="recent">Sort: Recent</option>
         <option value="name">Sort: Name A–Z</option>
@@ -168,7 +168,7 @@ include __DIR__ . '/../includes/sidebar.php';
           <div class="subject-card-icon" aria-hidden="true"><?=$icon?></div>
           <div class="subject-card-actions">
             <details class="subject-card-menu">
-              <summary class="subject-card-menu-toggle" aria-label="Actions for <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Course actions">
+              <summary class="subject-card-menu-toggle" aria-label="Actions for <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Subject actions">
                 <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
               </summary>
               <div class="subject-card-menu-panel">
@@ -176,16 +176,16 @@ include __DIR__ . '/../includes/sidebar.php';
                   data-id="<?=(int)$s['id']?>" data-name="<?=htmlspecialchars($s['subject_name'])?>"
                   data-code="<?=htmlspecialchars($s['subject_code']??'')?>" data-icon="<?=htmlspecialchars($icon)?>"
                   data-color="<?=htmlspecialchars($s['color'])?>"
-                  aria-label="Edit <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Edit course">
+                  aria-label="Edit <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Edit subject">
                   <i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>
                 </button>
                 <form method="POST" action="subjects.php" class="subject-delete-form"
-                      data-confirm-message="<?=htmlspecialchars('Delete "'.$s['subject_name'].'"? This removes only this course and its lessons.',ENT_QUOTES,'UTF-8')?>">
+                      data-confirm-message="<?=htmlspecialchars('Delete "'.$s['subject_name'].'"? This removes only this subject and its lessons.',ENT_QUOTES,'UTF-8')?>">
                   <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
                   <input type="hidden" name="action" value="delete">
                   <input type="hidden" name="subject_id" value="<?=(int)$s['id']?>">
                   <button type="submit" class="subject-card-menu-item subject-delete-button"
-                          aria-label="Delete <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Delete course">
+                          aria-label="Delete <?=htmlspecialchars($s['subject_name'],ENT_QUOTES)?>" title="Delete subject">
                     <i class="fas fa-trash" aria-hidden="true"></i><span>Delete</span>
                   </button>
                 </form>
@@ -218,11 +218,11 @@ include __DIR__ . '/../includes/sidebar.php';
 
     <button class="subject-add-card" type="button" data-open-subject-modal>
       <span class="subject-add-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
-      <span>Add course</span>
+      <span>Add subject</span>
     </button>
   </div>
   <p class="subjects-no-results" id="subjectsNoResults" <?=empty($subjects)?'':'hidden'?>>
-    <?=empty($subjects)?'No courses yet. Add your first course to get started.':'No courses match your search.'?>
+    <?=empty($subjects)?'No subjects yet. Add your first subject to get started.':'No subjects match your search.'?>
   </p>
 <?php
 $subjectsContent=ob_get_clean();
@@ -236,7 +236,7 @@ renderModulePageLayout([
 <div class="modal-overlay <?=$openModal==='addSubjectModal'?'open':''?>" id="addSubjectModal">
   <div class="modal-box">
     <div class="modal-header">
-      <h3>New Course</h3>
+      <h3>New Subject</h3>
       <button class="modal-close" type="button" data-close-subject-modal><i class="fas fa-times"></i></button>
     </div>
     <form method="POST">
@@ -247,12 +247,12 @@ renderModulePageLayout([
         <div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i><?=htmlspecialchars($err)?></div>
         <?php endif;?>
         <div class="form-group">
-          <label>Course Name *</label>
+          <label>Subject Name *</label>
           <input type="text" name="subject_name" class="form-control form-control-flat"
                  placeholder="e.g. Mathematics" required maxlength="150">
         </div>
         <div class="form-group">
-          <label>Course Code <span style="color:var(--text-light);font-weight:400">(optional)</span></label>
+          <label>Subject Code <span style="color:var(--text-light);font-weight:400">(optional)</span></label>
           <input type="text" name="subject_code" class="form-control form-control-flat"
                  placeholder="e.g. MATH 101" maxlength="50">
         </div>
@@ -281,7 +281,7 @@ renderModulePageLayout([
       <div class="modal-footer">
         <button type="button" class="btn btn-outline btn-pill btn-sm" onclick="closeModal('addSubjectModal')">Cancel</button>
         <button type="submit" class="btn btn-primary btn-pill btn-sm" style="width:auto;padding:9px 20px">
-          <i class="fas fa-plus"></i> Add Course
+          <i class="fas fa-plus"></i> Add Subject
         </button>
       </div>
     </form>
@@ -296,7 +296,7 @@ renderModulePageLayout([
 <div class="modal-overlay" id="editSubjectModal">
   <div class="modal-box">
     <div class="modal-header">
-      <h3>Edit Course</h3>
+      <h3>Edit Subject</h3>
       <button class="modal-close" onclick="closeModal('editSubjectModal')"><i class="fas fa-times"></i></button>
     </div>
     <form method="POST">
@@ -305,11 +305,11 @@ renderModulePageLayout([
       <input type="hidden" name="subject_id" id="editSubjectId" value="">
       <div class="modal-body">
         <div class="form-group">
-          <label>Course Name *</label>
+          <label>Subject Name *</label>
           <input type="text" name="subject_name" id="editName" class="form-control form-control-flat" required maxlength="150">
         </div>
         <div class="form-group">
-          <label>Course Code <span style="color:var(--text-light);font-weight:400">(optional)</span></label>
+          <label>Subject Code <span style="color:var(--text-light);font-weight:400">(optional)</span></label>
           <input type="text" name="subject_code" id="editCode" class="form-control form-control-flat" maxlength="50">
         </div>
         <div class="form-group">
@@ -401,7 +401,7 @@ function updateSubjectCards(){
     return Number(b.dataset.created)-Number(a.dataset.created);
   }).forEach(card=>subjectGrid.insertBefore(card,subjectGrid.querySelector('.subject-add-card')));
   subjectNoResults.hidden=cards.some(card=>!card.hidden)||(!query&&cards.length===0);
-  subjectNoResults.textContent=query?'No courses match your search.':'No courses yet. Add your first course to get started.';
+  subjectNoResults.textContent=query?'No subjects match your search.':'No subjects yet. Add your first subject to get started.';
 }
 subjectSearch.addEventListener('input',updateSubjectCards);
 subjectSort.addEventListener('change',updateSubjectCards);

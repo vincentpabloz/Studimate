@@ -65,7 +65,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="card mb-4 profile-tutorial-card">
       <div class="card-header"><h2>Getting Started</h2></div>
       <div class="card-body">
-        <p class="text-sm text-muted profile-tutorial-intro">Follow these steps to create a course, add a lesson, and generate study materials.</p>
+        <p class="text-sm text-muted profile-tutorial-intro">Follow these steps to create a subject, add a lesson, and generate study materials.</p>
         <button type="button" class="profile-setup-trigger profile-tutorial-trigger" data-profile-tutorial-open aria-controls="profileTutorialDialog">
           <i class="fas fa-route" aria-hidden="true"></i>
           <span>
@@ -81,7 +81,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="modal-header">
         <div>
           <h2 id="profileTutorialTitle">Your study workflow</h2>
-          <p class="profile-setup-dialog-subtitle" id="profileTutorialDescription">Create a course, add lesson content, then generate and study saved materials.</p>
+          <p class="profile-setup-dialog-subtitle" id="profileTutorialDescription">Create a subject, add lesson content, then generate and study saved materials.</p>
         </div>
         <button type="button" class="modal-close" data-profile-tutorial-close aria-label="Close tutorial">
           <i class="fas fa-times" aria-hidden="true"></i>
@@ -92,22 +92,22 @@ include __DIR__ . '/../includes/sidebar.php';
           <li>
             <span class="profile-tutorial-step-number" aria-hidden="true">1</span>
             <div>
-              <h3>Create a course</h3>
-              <p>Go to <strong>Courses</strong>, choose <strong>Add Course</strong>, enter a name, and save it.</p>
+              <h3>Create a subject</h3>
+              <p>Go to <strong>Subjects</strong>, choose <strong>Add Subject</strong>, enter a name, and save it.</p>
             </div>
           </li>
           <li>
             <span class="profile-tutorial-step-number" aria-hidden="true">2</span>
             <div>
               <h3>Add and save a lesson</h3>
-              <p>Open your course and select <strong>Add Lesson</strong>. Enter a title, then add notes or upload a PDF, DOCX, PPT, or PPTX file. Choose <strong>Save Lesson</strong> to save the lesson without generating materials. Choose <strong>Save and Generate</strong> to select one or more outputs: Summary, Microlearning, Quiz, or Flashcards. The lesson and selected outputs are saved, then the Study page opens.</p>
+              <p>Open your subject and select <strong>Add Lesson</strong>. Enter a title, then add notes or upload a PDF, DOCX, PPT, or PPTX file. Choose <strong>Save Lesson</strong> to save the lesson without generating materials. Choose <strong>Save and Generate</strong> to select one or more outputs: Summary, Microlearning, Quiz, or Flashcards. The lesson and selected outputs are saved, then the Study page opens.</p>
             </div>
           </li>
           <li>
             <span class="profile-tutorial-step-number" aria-hidden="true">3</span>
             <div>
               <h3>Open saved study materials</h3>
-              <p>From the course’s lesson list, select <strong>Study</strong> beside a lesson. Use the tabs to view its saved Summary, Quiz, and Flashcards. In the <strong>Microlearning</strong> tab, choose <strong>Open Microlearning</strong> to open saved units. This only opens existing units; it does not generate new ones.</p>
+              <p>From the subject’s lesson list, select <strong>Study</strong> beside a lesson. Use the tabs to view its saved Summary, Quiz, and Flashcards. In the <strong>Microlearning</strong> tab, choose <strong>Open Microlearning</strong> to open saved units. This only opens existing units; it does not generate new ones.</p>
             </div>
           </li>
           <li class="profile-tutorial-choice-step">
@@ -126,7 +126,7 @@ include __DIR__ . '/../includes/sidebar.php';
         </ol>
       </div>
       <div class="modal-footer profile-tutorial-footer">
-        <a class="btn btn-outline btn-pill" href="<?=$base?>student/subjects.php">Go to Courses</a>
+        <a class="btn btn-outline btn-pill" href="<?=$base?>student/subjects.php">Go to Subjects</a>
         <a class="btn btn-primary btn-pill" href="<?=$base?>student/ai_tools.php">Open AI Tools</a>
       </div>
     </dialog>

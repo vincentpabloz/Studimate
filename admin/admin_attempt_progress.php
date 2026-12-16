@@ -20,9 +20,10 @@ if ($rawFrom !== '' && $from === null) {
 } elseif ($from !== null && $to !== null && $from > $to) {
     $filterError = 'The start date must be on or before the end date.';
 }
-$course = $readString('course');
-if ($course !== '' && !isStudimateCourse($course)) {
-    $course = '';
+$programOptions = adminUserPrograms($pdo);
+$major = $readString('major');
+if ($major !== '' && !in_array($major, $programOptions, true)) {
+    $major = '';
 }
 $lessonIdValue = filter_var($_GET['lesson_id'] ?? 0, FILTER_VALIDATE_INT);
 $lessonId = max(0, $lessonIdValue === false ? 0 : (int)$lessonIdValue);
@@ -34,7 +35,7 @@ $validLessonIds = array_map(static fn($row) => (int)$row['id'], $lessonOptions);
 if ($lessonId > 0 && !in_array($lessonId, $validLessonIds, true)) {
     $lessonId = 0;
 }
-$report = adminAttemptProgressReport($pdo, ['course' => $course, 'lesson_id' => $lessonId, 'from' => $from, 'to' => $to]);
+$report = adminAttemptProgressReport($pdo, ['major' => $major, 'lesson_id' => $lessonId, 'from' => $from, 'to' => $to]);
 $chartJson = static fn($value) => json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 $pageTitle = 'Attempt progress – StudiMate Admin';
 $topbarTitle = 'Attempt Progress';
@@ -44,17 +45,17 @@ include __DIR__ . '/../includes/admin_sidebar.php';
 
 <main class="page-body admin-analytics-page">
   <div class="feedback-page-heading">
-    <div><h1>Attempt Progress</h1><p>Compare quiz scores by attempt number across courses.</p></div>
+    <div><h1>Attempt Progress</h1><p>Compare quiz scores by attempt number across programs and majors.</p></div>
   </div>
   <?php if ($filterError !== ''):?>
   <div class="alert alert-warning" role="alert"><?=htmlspecialchars($filterError, ENT_QUOTES, 'UTF-8')?></div>
   <?php endif;?>
   <form method="GET" class="admin-analytics-filters">
-    <label>Course
-      <select name="course" class="form-control">
-        <option value="">All courses</option>
-        <?php foreach (STUDIMATE_COURSES as $option):?>
-        <option value="<?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?>" <?=$course === $option ? 'selected' : ''?>><?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?></option>
+    <label>Program / Major
+      <select name="major" class="form-control">
+        <option value="">All programs</option>
+        <?php foreach ($programOptions as $option):?>
+        <option value="<?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?>" <?=$major === $option ? 'selected' : ''?>><?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?></option>
         <?php endforeach;?>
       </select>
     </label>
@@ -69,14 +70,14 @@ include __DIR__ . '/../includes/admin_sidebar.php';
     <label>From <input type="date" name="from" class="form-control" value="<?=htmlspecialchars($rawFrom, ENT_QUOTES, 'UTF-8')?>"></label>
     <label>To <input type="date" name="to" class="form-control" value="<?=htmlspecialchars($rawTo, ENT_QUOTES, 'UTF-8')?>"></label>
     <button class="btn btn-primary btn-pill" type="submit">Apply filters</button>
-    <?php if ($course !== '' || $lessonId > 0 || $rawFrom !== '' || $rawTo !== ''):?><a class="btn btn-outline btn-pill" href="admin_attempt_progress.php">Clear</a><?php endif;?>
+    <?php if ($major !== '' || $lessonId > 0 || $rawFrom !== '' || $rawTo !== ''):?><a class="btn btn-outline btn-pill" href="admin_attempt_progress.php">Clear</a><?php endif;?>
   </form>
 
   <div class="admin-stats mb-4">
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['attempt_count']?></div><div class="analytics-stat-label">Attempts in range</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['courses']['All courses']['improvement']['first_to_second']===null?'—':$report['courses']['All courses']['improvement']['first_to_second'].' pts'?></div><div class="analytics-stat-label">1st to 2nd average change</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['courses']['All courses']['improvement']['first_to_latest']===null?'—':$report['courses']['All courses']['improvement']['first_to_latest'].' pts'?></div><div class="analytics-stat-label">1st to latest average change</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['courses']['All courses']['improvement']['improved_pct']===null?'—':$report['courses']['All courses']['improvement']['improved_pct'].'%'?></div><div class="analytics-stat-label">Students who improved</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['first_to_second']===null?'—':$report['programs']['All programs']['improvement']['first_to_second'].' pts'?></div><div class="analytics-stat-label">1st to 2nd average change</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['first_to_latest']===null?'—':$report['programs']['All programs']['improvement']['first_to_latest'].' pts'?></div><div class="analytics-stat-label">1st to latest average change</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['improved_pct']===null?'—':$report['programs']['All programs']['improvement']['improved_pct'].'%'?></div><div class="analytics-stat-label">Students who improved</div></div>
   </div>
 
   <section class="card mb-4">
@@ -87,10 +88,10 @@ include __DIR__ . '/../includes/admin_sidebar.php';
   </section>
 
   <div class="admin-course-grid admin-attempt-course-grid">
-    <?php foreach ($report['courses'] as $courseName => $data):?>
-    <?php if ($courseName === 'All courses' || $data['improvement']['students_with_repeats'] > 0):?>
+    <?php foreach ($report['programs'] as $programName => $data):?>
+    <?php if ($programName === 'All programs' || $data['improvement']['students_with_repeats'] > 0):?>
     <section class="card">
-      <div class="card-header"><h2><?=htmlspecialchars($courseName, ENT_QUOTES, 'UTF-8')?></h2></div>
+      <div class="card-header"><h2><?=htmlspecialchars($programName, ENT_QUOTES, 'UTF-8')?></h2></div>
       <div class="card-body">
         <?php if ($data['improvement']['students_with_repeats'] === 0):?>
         <p class="text-sm text-muted">No repeated-attempt data yet.</p>
@@ -113,12 +114,12 @@ include __DIR__ . '/../includes/admin_sidebar.php';
     <div class="card-body">
       <div class="admin-analytics-table-wrap">
         <table class="rtable admin-analytics-table">
-          <thead><tr><th>Course</th><th>Attempt</th><th>Count</th><th>Average</th><th>High</th><th>Low</th></tr></thead>
+          <thead><tr><th>Program / Major</th><th>Attempt</th><th>Count</th><th>Average</th><th>High</th><th>Low</th></tr></thead>
           <tbody>
           <?php if (!$report['table']):?><tr><td colspan="6" class="text-sm text-muted">No data yet.</td></tr><?php endif;?>
           <?php foreach ($report['table'] as $row):?>
           <tr>
-            <td data-label="Course"><?=htmlspecialchars((string)$row['course'], ENT_QUOTES, 'UTF-8')?></td>
+            <td data-label="Program / Major"><?=htmlspecialchars((string)$row['major'], ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Attempt"><?=htmlspecialchars((string)$row['attempt'], ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Count"><?=(int)$row['count']?></td>
             <td data-label="Average"><?=$row['average']===null?'—':number_format((float)$row['average'],1).'%'?></td>

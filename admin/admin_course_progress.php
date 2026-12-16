@@ -20,14 +20,15 @@ if ($rawFrom !== '' && $from === null) {
 } elseif ($from !== null && $to !== null && $from > $to) {
     $filterError = 'The start date must be on or before the end date.';
 }
-$course = $readString('course');
-if ($course !== '' && !isStudimateCourse($course)) {
-    $course = '';
+$programOptions = adminUserPrograms($pdo);
+$major = $readString('major');
+if ($major !== '' && !in_array($major, $programOptions, true)) {
+    $major = '';
 }
 $topicPageValue = filter_var($_GET['topic_page'] ?? 1, FILTER_VALIDATE_INT);
 $topicPage = max(1, $topicPageValue === false ? 1 : (int)$topicPageValue);
-$report = adminCourseProgressReport($pdo, ['course' => $course, 'from' => $from, 'to' => $to], $topicPage);
-$paginationFilters = array_filter(['course' => $course, 'from' => $from, 'to' => $to], static fn($value) => $value !== null && $value !== '');
+$report = adminCourseProgressReport($pdo, ['major' => $major, 'from' => $from, 'to' => $to], $topicPage);
+$paginationFilters = array_filter(['major' => $major, 'from' => $from, 'to' => $to], static fn($value) => $value !== null && $value !== '');
 $pageUrl = static function (int $page) use ($paginationFilters): string {
     return 'admin_course_progress.php?' . http_build_query($paginationFilters + ['topic_page' => $page]);
 };
@@ -35,45 +36,45 @@ $scoreClass = static function (float $score): string {
     return $score >= 75 ? 'topic-score-high' : ($score >= 50 ? 'topic-score-mid' : 'topic-score-low');
 };
 $chartJson = static fn($value) => json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-$pageTitle = 'Course progress – StudiMate Admin';
-$topbarTitle = 'Course Progress';
+$pageTitle = 'Program progress – StudiMate Admin';
+$topbarTitle = 'Program Progress';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
 ?>
 
 <main class="page-body admin-analytics-page">
   <div class="feedback-page-heading">
-    <div><h1>Course Progress</h1><p>Review aggregate board-exam preparation progress by course.</p></div>
+    <div><h1>Program / Major Progress</h1><p>Review learning progress grouped by each student's major or program.</p></div>
   </div>
   <?php if ($filterError !== ''):?>
   <div class="alert alert-warning" role="alert"><?=htmlspecialchars($filterError, ENT_QUOTES, 'UTF-8')?></div>
   <?php endif;?>
   <form method="GET" class="admin-analytics-filters">
-    <label>Course
-      <select name="course" class="form-control">
-        <option value="">All courses</option>
-        <?php foreach (STUDIMATE_COURSES as $option):?>
-        <option value="<?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?>" <?=$course === $option ? 'selected' : ''?>><?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?></option>
+    <label>Program / Major
+      <select name="major" class="form-control">
+        <option value="">All programs</option>
+        <?php foreach ($programOptions as $option):?>
+        <option value="<?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?>" <?=$major === $option ? 'selected' : ''?>><?=htmlspecialchars($option, ENT_QUOTES, 'UTF-8')?></option>
         <?php endforeach;?>
       </select>
     </label>
     <label>From <input type="date" name="from" class="form-control" value="<?=htmlspecialchars($rawFrom, ENT_QUOTES, 'UTF-8')?>"></label>
     <label>To <input type="date" name="to" class="form-control" value="<?=htmlspecialchars($rawTo, ENT_QUOTES, 'UTF-8')?>"></label>
     <button class="btn btn-primary btn-pill" type="submit">Apply filters</button>
-    <?php if ($course !== '' || $rawFrom !== '' || $rawTo !== ''):?><a class="btn btn-outline btn-pill" href="admin_course_progress.php">Clear</a><?php endif;?>
+    <?php if ($major !== '' || $rawFrom !== '' || $rawTo !== ''):?><a class="btn btn-outline btn-pill" href="admin_course_progress.php">Clear</a><?php endif;?>
   </form>
 
   <section class="card mb-4">
-    <div class="card-header"><h2>Average quiz score by course</h2></div>
+    <div class="card-header"><h2>Average quiz score by program / major</h2></div>
     <div class="card-body">
       <?php if (!$report['chart']['labels']):?><p class="text-sm text-muted">No data yet.</p><?php else:?><canvas id="courseProgressChart" height="120"></canvas><?php endif;?>
     </div>
   </section>
 
   <div class="admin-course-grid">
-    <?php foreach ($report['courses'] as $courseName => $metrics):?>
+    <?php foreach ($report['programs'] as $programName => $metrics):?>
     <section class="card admin-course-card">
-      <div class="card-header"><h2><?=htmlspecialchars($courseName, ENT_QUOTES, 'UTF-8')?></h2></div>
+      <div class="card-header"><h2><?=htmlspecialchars($programName, ENT_QUOTES, 'UTF-8')?></h2></div>
       <div class="card-body">
         <div class="admin-course-metrics">
           <div><span>Students</span><strong><?=$metrics['students']?></strong></div>
@@ -115,12 +116,12 @@ include __DIR__ . '/../includes/admin_sidebar.php';
     <div class="card-body">
       <div class="admin-analytics-table-wrap">
         <table class="rtable admin-analytics-table">
-          <thead><tr><th>Course</th><th>Topic</th><th>Attempts</th><th>Students</th><th>Average</th></tr></thead>
+          <thead><tr><th>Program / Major</th><th>Topic</th><th>Attempts</th><th>Students</th><th>Average</th></tr></thead>
           <tbody>
           <?php if (!$report['topics']):?><tr><td colspan="5" class="text-sm text-muted">No data yet.</td></tr><?php endif;?>
           <?php foreach ($report['topics'] as $topic):?>
           <tr>
-            <td data-label="Course"><?=htmlspecialchars((string)$topic['course'], ENT_QUOTES, 'UTF-8')?></td>
+            <td data-label="Program / Major"><?=htmlspecialchars((string)$topic['major'], ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Topic"><?=htmlspecialchars((string)$topic['topic_title'], ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Attempts"><?=(int)$topic['attempts']?></td>
             <td data-label="Students"><?=(int)$topic['students']?></td>

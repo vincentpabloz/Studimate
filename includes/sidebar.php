@@ -70,7 +70,7 @@ if(isset($pdo,$_SESSION['user_id'])){
     </div>
     <div class="nav-item">
       <a href="<?=$base??''?>student/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>">
-        <i class="fas fa-book-open"></i> Courses
+        <i class="fas fa-book-open"></i> Subjects
         <?php if(isActive(['subjects.php','lessons.php','study.php'])==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
@@ -100,8 +100,8 @@ if(isset($pdo,$_SESSION['user_id'])){
     </div>
     <section class="sidebar-subjects" aria-labelledby="sidebarCoursesTitle">
       <div class="sidebar-subjects-heading">
-        <span id="sidebarCoursesTitle">My courses</span>
-        <a class="sidebar-subjects-add" href="<?=$base??''?>student/subjects.php?add=1" aria-label="Add course" title="Add course">
+        <span id="sidebarCoursesTitle">My subjects</span>
+        <a class="sidebar-subjects-add" href="<?=$base??''?>student/subjects.php?add=1" aria-label="Add subject" title="Add subject">
           <i class="fas fa-plus" aria-hidden="true"></i>
         </a>
       </div>
@@ -116,7 +116,7 @@ if(isset($pdo,$_SESSION['user_id'])){
           <?php endforeach;?>
         <?php else:?>
           <a class="sidebar-subject-empty" href="<?=$base??''?>student/subjects.php?add=1">
-            <i class="fas fa-plus" aria-hidden="true"></i> Add your first course
+            <i class="fas fa-plus" aria-hidden="true"></i> Add your first subject
           </a>
         <?php endif;?>
       </div>
@@ -148,7 +148,7 @@ if(isset($pdo,$_SESSION['user_id'])){
   <a href="<?=$base??''?>student/dashboard.php" class="<?=isActive('dashboard.php')?>" aria-label="Dashboard" title="Dashboard"<?=isActive('dashboard.php')==='active'?' aria-current="page"':''?>>
     <i class="fas fa-th-large" aria-hidden="true"></i>
   </a>
-  <a href="<?=$base??''?>student/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>" aria-label="Courses" title="Courses"<?=isActive(['subjects.php','lessons.php','study.php'])==='active'?' aria-current="page"':''?>>
+  <a href="<?=$base??''?>student/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>" aria-label="Subjects" title="Subjects"<?=isActive(['subjects.php','lessons.php','study.php'])==='active'?' aria-current="page"':''?>>
     <i class="fas fa-book-open" aria-hidden="true"></i>
   </a>
   <a href="<?=$base??''?>student/ai_tools.php" class="<?=isActive('ai_tools.php')?>" aria-label="AI Tools" title="AI Tools"<?=isActive('ai_tools.php')==='active'?' aria-current="page"':''?>>
@@ -174,7 +174,7 @@ if(isset($pdo,$_SESSION['user_id'])){
   </button>
   <div class="topbar-heading">
   <?php if($_isSubjectsPage):?>
-  <span class="topbar-title">Courses</span>
+  <span class="topbar-title">Subjects</span>
   <?php else:?>
   <span class="topbar-title"><?=$topbarTitle??'Dashboard'?></span>
   <?php endif;?>

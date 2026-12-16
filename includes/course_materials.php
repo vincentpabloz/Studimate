@@ -1,25 +1,14 @@
 <?php
 
-require_once __DIR__ . '/course_helpers.php';
-
 const COURSE_MATERIAL_CACHE_TTL = 600;
 const COURSE_MATERIAL_CACHE_MAX_ITEMS = 24;
 const COURSE_MATERIAL_LOCK_TIMEOUT = 600;
 
-function courseMaterialProgramKey(string $course, ?string $courseOther = null): string
+function courseMaterialProgramKey(string $major): string
 {
-    $normalizedCourse = mb_strtolower(preg_replace('/\s+/u', ' ', trim($course)) ?? '');
-    $canonicalCourse = null;
-    foreach (STUDIMATE_COURSES as $courseOption) {
-        if (mb_strtolower($courseOption) === $normalizedCourse) {
-            $canonicalCourse = $courseOption;
-            break;
-        }
-    }
-    $label = preg_replace('/\s+/u', ' ', trim(studimateCourseLabel($canonicalCourse ?? $course, $courseOther)));
-    $normalized = mb_strtolower($label ?? '');
+    $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', trim($major)) ?? '');
     if ($normalized === '') {
-        throw new InvalidArgumentException('A program must be selected before storing study materials.');
+        $normalized = 'not specified';
     }
     return hash('sha256', $normalized);
 }
@@ -34,7 +23,7 @@ function courseMaterialProgramKeyForSubject(PDO $pdo, int $subjectId): string
         return $programKeys[$subjectId];
     }
     $query = $pdo->prepare('
-        SELECT u.course,u.course_other
+        SELECT u.major
         FROM subjects s
         JOIN users u ON u.id=s.user_id
         WHERE s.id=?
@@ -42,9 +31,9 @@ function courseMaterialProgramKeyForSubject(PDO $pdo, int $subjectId): string
     $query->execute([$subjectId]);
     $profile = $query->fetch();
     if (!$profile) {
-        throw new RuntimeException('Could not resolve the program for this course.');
+        throw new RuntimeException('Could not resolve the subject program.');
     }
-    $programKeys[$subjectId] = courseMaterialProgramKey((string)$profile['course'], $profile['course_other']);
+    $programKeys[$subjectId] = courseMaterialProgramKey((string)$profile['major']);
     return $programKeys[$subjectId];
 }
 
@@ -66,7 +55,7 @@ function courseMaterialType(string $type): string
         'microlearning' => 'microlearning',
     ];
     if (!isset($types[$type])) {
-        throw new InvalidArgumentException('Unsupported course material type.');
+        throw new InvalidArgumentException('Unsupported subject material type.');
     }
     return $types[$type];
 }
@@ -74,7 +63,7 @@ function courseMaterialType(string $type): string
 function courseMaterialContentKey(int $courseId, int $topicId, string $type, array $options): string
 {
     if ($courseId < 1 || $topicId < 1) {
-        throw new InvalidArgumentException('Course and topic IDs must be positive.');
+        throw new InvalidArgumentException('Subject and topic IDs must be positive.');
     }
     $programKey = (string)($options['program_key'] ?? '');
     if (!preg_match('/^[a-f0-9]{64}$/i', $programKey)) {
@@ -239,7 +228,7 @@ function courseMaterialRegister(
     int $version = 1
 ): string {
     if (!in_array($storageTable, ['study_tools', 'micro_units', 'course_material_cache'], true) || $materialId < 1) {
-        throw new InvalidArgumentException('Invalid course material storage reference.');
+        throw new InvalidArgumentException('Invalid subject material storage reference.');
     }
     $options = courseMaterialOptionsForSubject($pdo, $courseId, $options);
     $programKey = $options['program_key'];
@@ -440,7 +429,7 @@ function getOrGenerateMaterial(
         }
         $saved = $saveGenerated($content);
         if (!is_array($saved) || empty($saved['storage_table']) || empty($saved['material_id'])) {
-            throw new RuntimeException('Generated material could not be saved to course storage.');
+            throw new RuntimeException('Generated material could not be saved to subject storage.');
         }
         if (empty($saved['already_registered'])) {
             courseMaterialRegister(

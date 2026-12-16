@@ -115,7 +115,7 @@ $tVals=json_encode(array_map(fn($r)=>$r['avg'],[]));
 $tVals=json_encode(array_column($trendData,'avg'));
 $pageTitle='Analytics – StudiMate';
 $topbarTitle='Analytics';
-$topbarDescription='Track your quiz results and progress across courses.';
+$topbarDescription='Track your quiz results and progress across subjects.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>

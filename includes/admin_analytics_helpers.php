@@ -1,7 +1,6 @@
 <?php
 
 require_once __DIR__ . '/admin_helpers.php';
-require_once __DIR__ . '/course_helpers.php';
 
 function adminAnalyticsValidDate(string $value): ?string
 {
@@ -225,33 +224,34 @@ function adminReuseReport(PDO $pdo, array $filters, int $topicPage = 1, int $mix
 
 function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1, int $perPage = 20): array
 {
-    $courseFilter = (string)($filters['course'] ?? '');
-    $courseCondition = '';
-    $courseParams = [];
-    if ($courseFilter !== '') {
-        $courseCondition = ' AND u.course=?';
-        $courseParams[] = $courseFilter;
+    $majorFilter = (string)($filters['major'] ?? '');
+    $majorCondition = '';
+    $majorParams = [];
+    if ($majorFilter !== '') {
+        $majorCondition = ' AND TRIM(u.major)=?';
+        $majorParams[] = $majorFilter;
     }
+    $majorExpression = "COALESCE(NULLIF(TRIM(u.major),''),'Not specified')";
 
-    $studentQuery = $pdo->prepare("SELECT u.course,COUNT(*) AS students
-        FROM users u WHERE u.role='student' AND u.is_active=1" . ($courseFilter !== '' ? ' AND u.course=?' : '') . "
-        GROUP BY u.course");
-    $studentQuery->execute($courseFilter !== '' ? [$courseFilter] : []);
+    $studentQuery = $pdo->prepare("SELECT $majorExpression AS major,COUNT(*) AS students
+        FROM users u WHERE u.role='student' AND u.is_active=1$majorCondition
+        GROUP BY $majorExpression");
+    $studentQuery->execute($majorParams);
     $students = [];
     foreach ($studentQuery->fetchAll() as $row) {
-        $students[(string)$row['course']] = (int)$row['students'];
+        $students[(string)$row['major']] = (int)$row['students'];
     }
 
-    $lessonCountQuery = $pdo->prepare("SELECT u.course,COUNT(l.id) AS lesson_count
+    $lessonCountQuery = $pdo->prepare("SELECT $majorExpression AS major,COUNT(l.id) AS lesson_count
         FROM users u
         LEFT JOIN subjects s ON s.user_id=u.id
         LEFT JOIN lessons l ON l.subject_id=s.id
-        WHERE u.role='student' AND u.is_active=1" . ($courseFilter !== '' ? ' AND u.course=?' : '') . "
-        GROUP BY u.course");
-    $lessonCountQuery->execute($courseFilter !== '' ? [$courseFilter] : []);
+        WHERE u.role='student' AND u.is_active=1$majorCondition
+        GROUP BY $majorExpression");
+    $lessonCountQuery->execute($majorParams);
     $expectedLessons = [];
     foreach ($lessonCountQuery->fetchAll() as $row) {
-        $expectedLessons[(string)$row['course']] = (int)$row['lesson_count'];
+        $expectedLessons[(string)$row['major']] = (int)$row['lesson_count'];
     }
 
     $dateConditions = [];
@@ -265,19 +265,19 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         $dateParams[] = $filters['to'] . ' 00:00:00';
     }
     $quizWhere = $dateConditions ? ' AND ' . implode(' AND ', $dateConditions) : '';
-    $quizQuery = $pdo->prepare("SELECT u.course,COUNT(*) AS attempts,AVG(qr.percentage) AS average_pct,
+    $quizQuery = $pdo->prepare("SELECT $majorExpression AS major,COUNT(*) AS attempts,AVG(qr.percentage) AS average_pct,
         COUNT(DISTINCT qr.user_id) AS active_students,
         COUNT(DISTINCT CONCAT(qr.user_id,':',qr.lesson_id)) AS completed_lessons
         FROM quiz_results qr JOIN users u ON u.id=qr.user_id
-        WHERE qr.total>0 AND u.role='student' AND u.is_active=1$courseCondition$quizWhere
-        GROUP BY u.course");
-    $quizQuery->execute(array_merge($courseParams, $dateParams));
-    $quizByCourse = [];
+        WHERE qr.total>0 AND u.role='student' AND u.is_active=1$majorCondition$quizWhere
+        GROUP BY $majorExpression");
+    $quizQuery->execute(array_merge($majorParams, $dateParams));
+    $quizByMajor = [];
     foreach ($quizQuery->fetchAll() as $row) {
-        $quizByCourse[(string)$row['course']] = $row;
+        $quizByMajor[(string)$row['major']] = $row;
     }
 
-    $microRowsQuery = $pdo->prepare("SELECT u.course,u.id AS user_id,l.id AS lesson_id,mu.units,mu.count_mode,mu.unit_count
+    $microRowsQuery = $pdo->prepare("SELECT $majorExpression AS major,u.id AS user_id,l.id AS lesson_id,mu.units,mu.count_mode,mu.unit_count
         FROM users u
         JOIN subjects s ON s.user_id=u.id
         JOIN lessons l ON l.subject_id=s.id
@@ -285,8 +285,8 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
           AND mu.id=(SELECT latest.id FROM micro_units latest
             WHERE latest.lesson_id=l.id AND latest.source_version=l.version AND latest.source_hash=l.content_hash
             ORDER BY latest.generated_at DESC,latest.id DESC LIMIT 1)
-        WHERE u.role='student' AND u.is_active=1$courseCondition");
-    $microRowsQuery->execute($courseParams);
+        WHERE u.role='student' AND u.is_active=1$majorCondition");
+    $microRowsQuery->execute($majorParams);
     $availableMicro = [];
     $microPossible = [];
     foreach ($microRowsQuery->fetchAll() as $row) {
@@ -295,10 +295,10 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         if ($count < 1) {
             continue;
         }
-        $course = (string)$row['course'];
-        $key = $course . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'] . ':' . $row['count_mode'] . ':' . (int)$row['unit_count'];
+        $major = (string)$row['major'];
+        $key = $major . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'] . ':' . $row['count_mode'] . ':' . (int)$row['unit_count'];
         $availableMicro[$key] = $count;
-        $microPossible[$course] = ($microPossible[$course] ?? 0) + $count;
+        $microPossible[$major] = ($microPossible[$major] ?? 0) + $count;
     }
     $progressConditions = [];
     $progressParams = [];
@@ -311,7 +311,7 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         $progressParams[] = $filters['to'] . ' 00:00:00';
     }
     $progressWhere = $progressConditions ? ' AND ' . implode(' AND ', $progressConditions) : '';
-    $microProgressQuery = $pdo->prepare("SELECT u.course,mp.user_id,mp.lesson_id,mp.unit_index,mp.count_mode,mp.unit_count
+    $microProgressQuery = $pdo->prepare("SELECT $majorExpression AS major,mp.user_id,mp.lesson_id,mp.unit_index,mp.count_mode,mp.unit_count
         FROM micro_progress mp
         JOIN users u ON u.id=mp.user_id
         JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version
@@ -320,28 +320,28 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
           AND mu.id=(SELECT latest.id FROM micro_units latest
             WHERE latest.lesson_id=l.id AND latest.source_version=l.version AND latest.source_hash=l.content_hash
             ORDER BY latest.generated_at DESC,latest.id DESC LIMIT 1)
-        WHERE u.role='student' AND u.is_active=1$courseCondition$progressWhere");
-    $microProgressQuery->execute(array_merge($courseParams, $progressParams));
+        WHERE u.role='student' AND u.is_active=1$majorCondition$progressWhere");
+    $microProgressQuery->execute(array_merge($majorParams, $progressParams));
     $microDone = [];
     $microCompleted = [];
     foreach ($microProgressQuery->fetchAll() as $row) {
-        $course = (string)$row['course'];
-        $lessonKey = $course . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'] . ':' . $row['count_mode'] . ':' . (int)$row['unit_count'];
+        $major = (string)$row['major'];
+        $lessonKey = $major . ':' . (int)$row['user_id'] . ':' . (int)$row['lesson_id'] . ':' . $row['count_mode'] . ':' . (int)$row['unit_count'];
         if (!isset($availableMicro[$lessonKey]) || (int)$row['unit_index'] >= $availableMicro[$lessonKey]) {
             continue;
         }
         $key = $lessonKey . ':' . (int)$row['unit_index'];
         if (!isset($microDone[$key])) {
             $microDone[$key] = true;
-            $microCompleted[$course] = ($microCompleted[$course] ?? 0) + 1;
+            $microCompleted[$major] = ($microCompleted[$major] ?? 0) + 1;
         }
     }
 
     $topicConditions = ['qr.total>0', "u.role='student'", 'u.is_active=1'];
     $topicParams = [];
-    if ($courseFilter !== '') {
-        $topicConditions[] = 'u.course=?';
-        $topicParams[] = $courseFilter;
+    if ($majorFilter !== '') {
+        $topicConditions[] = 'TRIM(u.major)=?';
+        $topicParams[] = $majorFilter;
     }
     if (!empty($filters['from'])) {
         $topicConditions[] = 'qr.completed_at>=?';
@@ -352,7 +352,7 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         $topicParams[] = $filters['to'] . ' 00:00:00';
     }
     $topicWhere = 'WHERE ' . implode(' AND ', $topicConditions);
-    $topicQuery = $pdo->prepare("SELECT u.course,COALESCE(l.topic_group_id,l.id) AS topic_id,
+    $topicQuery = $pdo->prepare("SELECT $majorExpression AS major,COALESCE(l.topic_group_id,l.id) AS topic_id,
         COALESCE(g.title,l.title) AS topic_title,COUNT(*) AS attempts,
         AVG(qr.percentage) AS average_pct,COUNT(DISTINCT qr.user_id) AS students
         FROM quiz_results qr
@@ -360,58 +360,66 @@ function adminCourseProgressReport(PDO $pdo, array $filters, int $topicPage = 1,
         JOIN lessons l ON l.id=qr.lesson_id
         LEFT JOIN content_topic_groups g ON g.id=l.topic_group_id
         $topicWhere
-        GROUP BY u.course,COALESCE(l.topic_group_id,l.id),COALESCE(g.title,l.title)
+        GROUP BY $majorExpression,COALESCE(l.topic_group_id,l.id),COALESCE(g.title,l.title)
         HAVING COUNT(*)>=3
-        ORDER BY u.course,average_pct DESC,topic_title");
+        ORDER BY major,average_pct DESC,topic_title");
     $topicQuery->execute($topicParams);
     $topics = $topicQuery->fetchAll();
 
-    $courses = [];
-    foreach (STUDIMATE_COURSES as $course) {
-        if ($courseFilter !== '' && $course !== $courseFilter) {
-            continue;
-        }
-        $quiz = $quizByCourse[$course] ?? null;
-        $studentCount = $students[$course] ?? 0;
-        $lessonCount = $expectedLessons[$course] ?? 0;
+    $majorNames = array_values(array_unique(array_merge(
+        ['Not specified'],
+        array_keys($students),
+        array_keys($expectedLessons),
+        array_keys($quizByMajor),
+        array_keys($microPossible),
+        array_map(static fn($topic) => (string)$topic['major'], $topics)
+    )));
+    if ($majorFilter !== '') {
+        $majorNames = [$majorFilter];
+    }
+    $programs = [];
+    foreach ($majorNames as $major) {
+        $quiz = $quizByMajor[$major] ?? null;
+        $studentCount = $students[$major] ?? 0;
+        $lessonCount = $expectedLessons[$major] ?? 0;
         $completedLessons = (int)($quiz['completed_lessons'] ?? 0);
-        $courseTopics = array_values(array_filter($topics, static fn($topic) => (string)$topic['course'] === $course));
-        $courses[$course] = [
+        $majorTopics = array_values(array_filter($topics, static fn($topic) => (string)$topic['major'] === $major));
+        $programs[$major] = [
             'students' => $studentCount,
             'average_pct' => $quiz ? round((float)$quiz['average_pct'], 1) : null,
             'quiz_attempts' => (int)($quiz['attempts'] ?? 0),
             'completion_pct' => $lessonCount > 0 ? round($completedLessons * 100 / $lessonCount, 1) : null,
-            'micro_pct' => ($microPossible[$course] ?? 0) > 0
-                ? round(($microCompleted[$course] ?? 0) * 100 / $microPossible[$course], 1)
+            'micro_pct' => ($microPossible[$major] ?? 0) > 0
+                ? round(($microCompleted[$major] ?? 0) * 100 / $microPossible[$major], 1)
                 : null,
-            'micro_completed' => (int)($microCompleted[$course] ?? 0),
-            'micro_possible' => (int)($microPossible[$course] ?? 0),
-            'top_topics' => array_slice($courseTopics, 0, 3),
-            'weak_topics' => array_slice(array_reverse($courseTopics), 0, 3),
+            'micro_completed' => (int)($microCompleted[$major] ?? 0),
+            'micro_possible' => (int)($microPossible[$major] ?? 0),
+            'top_topics' => array_slice($majorTopics, 0, 3),
+            'weak_topics' => array_slice(array_reverse($majorTopics), 0, 3),
         ];
     }
 
-    $fullCourseTopics = $courseFilter === ''
+    $fullMajorTopics = $majorFilter === ''
         ? $topics
-        : array_values(array_filter($topics, static fn($topic) => (string)$topic['course'] === $courseFilter));
-    $topicCount = count($fullCourseTopics);
+        : array_values(array_filter($topics, static fn($topic) => (string)$topic['major'] === $majorFilter));
+    $topicCount = count($fullMajorTopics);
     $offset = (max(1, $topicPage) - 1) * $perPage;
-    $pageTopics = array_slice($fullCourseTopics, $offset, $perPage);
+    $pageTopics = array_slice($fullMajorTopics, $offset, $perPage);
 
-    $chartCourses = [];
-    foreach ($courses as $course => $metrics) {
+    $chartPrograms = [];
+    foreach ($programs as $major => $metrics) {
         if ($metrics['average_pct'] !== null) {
-            $chartCourses[] = ['course' => $course, 'average_pct' => $metrics['average_pct']];
+            $chartPrograms[] = ['major' => $major, 'average_pct' => $metrics['average_pct']];
         }
     }
 
     return [
-        'courses' => $courses,
+        'programs' => $programs,
         'topics' => $pageTopics,
         'topic_pagination' => ['page' => max(1, $topicPage), 'pages' => max(1, (int)ceil($topicCount / $perPage)), 'total' => $topicCount],
         'chart' => [
-            'labels' => array_column($chartCourses, 'course'),
-            'averages' => array_map('floatval', array_column($chartCourses, 'average_pct')),
+            'labels' => array_column($chartPrograms, 'major'),
+            'averages' => array_map('floatval', array_column($chartPrograms, 'average_pct')),
         ],
     ];
 }
@@ -420,11 +428,11 @@ function adminAttemptProgressReport(PDO $pdo, array $filters): array
 {
     $where = ['qr.total>0', "u.role='student'", 'u.is_active=1'];
     $params = [];
-    $courseFilter = (string)($filters['course'] ?? '');
+    $majorFilter = (string)($filters['major'] ?? '');
     $lessonFilter = (int)($filters['lesson_id'] ?? 0);
-    if ($courseFilter !== '') {
-        $where[] = 'u.course=?';
-        $params[] = $courseFilter;
+    if ($majorFilter !== '') {
+        $where[] = 'TRIM(u.major)=?';
+        $params[] = $majorFilter;
     }
     if ($lessonFilter > 0) {
         $where[] = 'l.id=?';
@@ -432,7 +440,7 @@ function adminAttemptProgressReport(PDO $pdo, array $filters): array
     }
     $innerWhere = implode(' AND ', $where);
     $rankedSql = "SELECT ranked.* FROM (
-        SELECT qr.id,qr.user_id,qr.lesson_id,u.course,l.title AS lesson_title,
+        SELECT qr.id,qr.user_id,qr.lesson_id,COALESCE(NULLIF(TRIM(u.major),''),'Not specified') AS major,l.title AS lesson_title,
             COALESCE(qr.percentage,qr.score*100/NULLIF(qr.total,0)) AS percentage,
             qr.completed_at,
             ROW_NUMBER() OVER (PARTITION BY qr.user_id,qr.lesson_id ORDER BY qr.completed_at,qr.id) AS attempt_number
@@ -452,7 +460,7 @@ function adminAttemptProgressReport(PDO $pdo, array $filters): array
         $outerParams[] = $filters['to'] . ' 00:00:00';
     }
     $sql = $rankedSql . ($outerConditions ? ' WHERE ' . implode(' AND ', $outerConditions) : '') . '
-        ORDER BY ranked.course,ranked.user_id,ranked.lesson_id,ranked.attempt_number';
+        ORDER BY ranked.major,ranked.user_id,ranked.lesson_id,ranked.attempt_number';
     $rows = [];
     try {
         $query = $pdo->prepare($sql);
@@ -463,7 +471,7 @@ function adminAttemptProgressReport(PDO $pdo, array $filters): array
         if (!in_array($driverCode, [1064, 1305], true) && stripos($error->getMessage(), 'row_number') === false) {
             throw $error;
         }
-        $fallback = $pdo->prepare("SELECT qr.id,qr.user_id,qr.lesson_id,u.course,l.title AS lesson_title,
+        $fallback = $pdo->prepare("SELECT qr.id,qr.user_id,qr.lesson_id,COALESCE(NULLIF(TRIM(u.major),''),'Not specified') AS major,l.title AS lesson_title,
             COALESCE(qr.percentage,qr.score*100/NULLIF(qr.total,0)) AS percentage,qr.completed_at
             FROM quiz_results qr
             JOIN users u ON u.id=qr.user_id
@@ -487,16 +495,16 @@ function adminAttemptProgressReport(PDO $pdo, array $filters): array
     }
 
     $buckets = ['1st' => [], '2nd' => [], '3rd' => [], '4th' => [], '5th+' => []];
-    $byCourse = [];
+    $byMajor = [];
     $byUserLesson = [];
     foreach ($rows as $row) {
-        $course = (string)$row['course'];
+        $major = (string)$row['major'];
         $attemptNumber = (int)$row['attempt_number'];
         $bucket = $attemptNumber >= 5 ? '5th+' : [1 => '1st', 2 => '2nd', 3 => '3rd', 4 => '4th'][$attemptNumber];
         $percentage = (float)$row['percentage'];
-        $byCourse[$course][$bucket][] = $percentage;
+        $byMajor[$major][$bucket][] = $percentage;
         $buckets[$bucket][] = $percentage;
-        $byUserLesson[$course][(int)$row['user_id']][(int)$row['lesson_id']][$attemptNumber] = $percentage;
+        $byUserLesson[$major][(int)$row['user_id']][(int)$row['lesson_id']][$attemptNumber] = $percentage;
     }
 
     $makeBucketStats = static function (array $bucketRows): array {
@@ -551,46 +559,48 @@ function adminAttemptProgressReport(PDO $pdo, array $filters): array
         ];
     };
 
-    $courseNames = $courseFilter !== '' ? [$courseFilter] : STUDIMATE_COURSES;
-    $courseStats = [];
-    foreach ($courseNames as $course) {
-        $courseStats[$course] = [
-            'attempts' => $makeBucketStats($byCourse[$course] ?? []),
-            'improvement' => $makeImprovements($byUserLesson[$course] ?? []),
+    $majorNames = $majorFilter !== ''
+        ? [$majorFilter]
+        : array_values(array_unique(array_keys($byMajor)));
+    $programStats = [];
+    foreach ($majorNames as $major) {
+        $programStats[$major] = [
+            'attempts' => $makeBucketStats($byMajor[$major] ?? []),
+            'improvement' => $makeImprovements($byUserLesson[$major] ?? []),
         ];
     }
     $allUsers = [];
-    foreach ($byUserLesson as $course => $users) {
+    foreach ($byUserLesson as $major => $users) {
         foreach ($users as $userId => $lessons) {
             $allUsers[$userId] = ($allUsers[$userId] ?? []) + $lessons;
         }
     }
-    $courseStats['All courses'] = [
+    $programStats['All programs'] = [
         'attempts' => $makeBucketStats($buckets),
         'improvement' => $makeImprovements($allUsers),
     ];
 
-    $chartCourses = $courseFilter !== '' ? [$courseFilter] : STUDIMATE_COURSES;
+    $chartMajors = $majorFilter !== '' ? [$majorFilter] : array_keys($byMajor);
     $chart = ['labels' => ['1st', '2nd', '3rd', '4th', '5th+'], 'datasets' => []];
-    foreach ($chartCourses as $course) {
-        if (empty($byCourse[$course])) {
+    foreach ($chartMajors as $major) {
+        if (empty($byMajor[$major])) {
             continue;
         }
-        $stats = $makeBucketStats($byCourse[$course]);
+        $stats = $makeBucketStats($byMajor[$major]);
         $chart['datasets'][] = [
-            'label' => $course,
+            'label' => $major,
             'data' => array_map(static fn($label) => $stats[$label]['average'], $chart['labels']),
         ];
     }
 
     $tableRows = [];
-    foreach ($courseStats as $course => $stats) {
+    foreach ($programStats as $major => $stats) {
         foreach ($stats['attempts'] as $attempt => $values) {
             if ($values['count'] > 0) {
-                $tableRows[] = ['course' => $course, 'attempt' => $attempt] + $values;
+                $tableRows[] = ['major' => $major, 'attempt' => $attempt] + $values;
             }
         }
     }
 
-    return ['courses' => $courseStats, 'chart' => $chart, 'table' => $tableRows, 'attempt_count' => count($rows)];
+    return ['programs' => $programStats, 'chart' => $chart, 'table' => $tableRows, 'attempt_count' => count($rows)];
 }

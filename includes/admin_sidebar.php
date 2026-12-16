@@ -12,7 +12,7 @@ $_adminGroups = [
         'admin_feedback.php' => ['Feedback', 'fa-comment-dots'],
     ],
     'Learning' => [
-        'admin_course_progress.php' => ['Course progress', 'fa-graduation-cap'],
+        'admin_course_progress.php' => ['Program / major progress', 'fa-graduation-cap'],
         'admin_attempt_progress.php' => ['Quiz activity', 'fa-chart-line'],
     ],
     'Content' => [

@@ -23,21 +23,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $name=trim($_POST['name']??'');
     $nickname=trim($_POST['nickname']??'');
     $uni=trim($_POST['university']??'');
-    $major=trim($_POST['major']??'');
-    $course=is_string($_POST['course']??null)?trim($_POST['course']):'';
-    $courseOther=is_string($_POST['course_other']??null)?trim($_POST['course_other']):'';
+    $major=is_string($_POST['major']??null)?trim($_POST['major']):'';
     if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){$msg='Your session expired. Reload the page and try again.';$msgType='danger';}
     elseif(!$name){$msg='Name cannot be empty.';$msgType='danger';}
     elseif(mb_strlen($nickname)>50){$msg='Nickname must be 50 characters or fewer.';$msgType='danger';}
-    elseif(!isStudimateCourse($course)){$msg='Choose a valid board exam course.';$msgType='danger';}
-    elseif(mb_strlen($courseOther)>150){$msg='Other course must be 150 characters or fewer.';$msgType='danger';}
+    elseif(mb_strlen($major)>150){$msg='Major or program must be 150 characters or fewer.';$msgType='danger';}
     else{
-      $savedCourseOther=$course==='Other'&&$courseOther!==''?$courseOther:null;
-      $upd=$pdo->prepare("UPDATE users SET name=?,nickname=?,university=?,major=?,course=?,course_other=? WHERE id=?");
-      $upd->execute([$name,$nickname!==''?$nickname:null,$uni,$major,$course,$savedCourseOther,$uid]);
+      $upd=$pdo->prepare("UPDATE users SET name=?,nickname=?,university=?,major=? WHERE id=?");
+      $upd->execute([$name,$nickname!==''?$nickname:null,$uni,$major,$uid]);
       $_SESSION['user_name']=$nickname!==''?$nickname:$name;
       $msg='Profile updated successfully!';
-      $u['name']=$name;$u['nickname']=$nickname;$u['university']=$uni;$u['major']=$major;$u['course']=$course;$u['course_other']=$savedCourseOther;
+      $u['name']=$name;$u['nickname']=$nickname;$u['university']=$uni;$u['major']=$major;
     }
   }
 }
@@ -46,7 +42,7 @@ $displayName=!empty($u['nickname'])?$u['nickname']:$u['name'];
 $initial=strtoupper(substr($displayName,0,1));
 $pageTitle='Profile – StudiMate';
 $topbarTitle='Profile';
-$topbarDescription='Manage your personal details and course information.';
+$topbarDescription='Manage your personal details and major or program information.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -62,7 +58,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="profile-avatar-lg"><?=$initial?></div>
     <div>
       <div class="profile-name"><?=htmlspecialchars($displayName)?></div>
-      <div class="profile-sub"><?=htmlspecialchars(studimateCourseLabel((string)($u['course']??'Other'),$u['course_other']??null))?><?=($u['course']&&$u['university'])?' · ':''?><?=htmlspecialchars($u['university']??'')?></div>
+      <div class="profile-sub"><?=htmlspecialchars((string)($u['major']??''),ENT_QUOTES,'UTF-8')?><?=(!empty($u['major'])&&!empty($u['university']))?' · ':''?><?=htmlspecialchars($u['university']??'',ENT_QUOTES,'UTF-8')?></div>
       <div class="profile-active">Active</div>
     </div>
   </div>
@@ -97,23 +93,16 @@ include __DIR__ . '/../includes/sidebar.php';
                    value="<?=htmlspecialchars($u['university']??'')?>" placeholder="e.g. PLMun">
           </div>
           <div class="form-group">
-            <label>Major / program</label>
-            <input type="text" name="major" class="form-control form-control-flat"
-                   value="<?=htmlspecialchars($u['major']??'')?>" placeholder="e.g. Computer Science">
+            <label for="profileMajor">Major / program</label>
+            <input id="profileMajor" type="text" name="major" class="form-control form-control-flat" list="majorProgramSuggestions"
+                   value="<?=htmlspecialchars((string)($u['major']??''),ENT_QUOTES,'UTF-8')?>" maxlength="150" placeholder="Enter your major or program">
+            <datalist id="majorProgramSuggestions">
+              <?php foreach(studimateMajorProgramSuggestions() as $program):?>
+              <option value="<?=htmlspecialchars($program,ENT_QUOTES,'UTF-8')?>">
+              <?php endforeach;?>
+            </datalist>
+            <small class="text-sm text-muted">Choose a suggestion or type another major or program.</small>
           </div>
-        </div>
-        <div class="form-group">
-          <label for="profileCourse">Board exam course</label>
-          <select id="profileCourse" name="course" class="form-control form-control-flat" required>
-            <?php foreach(STUDIMATE_COURSES as $courseOption):?>
-            <option value="<?=htmlspecialchars($courseOption,ENT_QUOTES,'UTF-8')?>" <?=($u['course']??'Other')===$courseOption?'selected':''?>><?=htmlspecialchars($courseOption,ENT_QUOTES,'UTF-8')?></option>
-            <?php endforeach;?>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="profileCourseOther">If you selected Other, specify your course</label>
-          <input id="profileCourseOther" type="text" name="course_other" class="form-control form-control-flat" maxlength="150"
-                 value="<?=htmlspecialchars($u['course_other']??'')?>">
         </div>
         <button type="submit" class="btn btn-primary btn-pill" style="width:auto;padding:10px 22px">Save Changes</button>
       </form>

@@ -14,6 +14,14 @@ function isStudimateCourse(string $course): bool
     return in_array($course, STUDIMATE_COURSES, true);
 }
 
+function studimateMajorProgramSuggestions(): array
+{
+    return array_values(array_filter(
+        STUDIMATE_COURSES,
+        static fn(string $course): bool => $course !== 'Other'
+    ));
+}
+
 function studimateCourseLabel(string $course, ?string $courseOther = null): string
 {
     if ($course === 'Other' && trim((string)$courseOther) !== '') {

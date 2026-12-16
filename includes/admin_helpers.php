@@ -38,6 +38,15 @@ function requireAdmin(PDO $pdo): int
     return (int)$_SESSION['user_id'];
 }
 
+function adminUserPrograms(PDO $pdo): array
+{
+    $query = $pdo->query("SELECT DISTINCT TRIM(major) AS major
+        FROM users
+        WHERE major IS NOT NULL AND TRIM(major)<>''
+        ORDER BY major");
+    return array_values(array_map('strval', $query->fetchAll(PDO::FETCH_COLUMN)));
+}
+
 /** Writes one row to the activity log. Logging never breaks the page that calls it. */
 function logActivity(PDO $pdo, ?int $userId, string $kind, string $source, string $status = 'ok', ?string $message = null): void
 {

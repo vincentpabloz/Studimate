@@ -92,28 +92,31 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
 }
 
-// List and search accounts (name, email, role and status only. No lessons, files or scores).
+// List and search accounts by identity, role, status, and saved major.
 $q=trim((string)($_GET['q']??''));
 $roleF=in_array($_GET['role']??'',['student','admin'],true)?$_GET['role']:'';
 $statusF=in_array($_GET['status']??'',['active','deactivated'],true)?$_GET['status']:'';
+$programOptions=adminUserPrograms($pdo);
+$majorF=is_string($_GET['major']??null)&&in_array(trim($_GET['major']),$programOptions,true)?trim($_GET['major']):'';
 $page=max(1,(int)($_GET['page']??1));$perPage=20;
 $like='%'.addcslashes($q,'%_\\').'%';
 $where='(name LIKE ? OR email LIKE ?)';$params=[$like,$like];
 if($roleF!==''){$where.=' AND role=?';$params[]=$roleF;}
 if($statusF!==''){$where.=' AND is_active=?';$params[]=$statusF==='active'?1:0;}
+if($majorF!==''){$where.=' AND TRIM(major)=?';$params[]=$majorF;}
 $cnt=$pdo->prepare('SELECT COUNT(*) FROM users WHERE '.$where);
 $cnt->execute($params);
 $totalUsers=(int)$cnt->fetchColumn();
 $pages=max(1,(int)ceil($totalUsers/$perPage));$page=min($page,$pages);
 $offset=($page-1)*$perPage;
-$list=$pdo->prepare('SELECT id,name,email,role,is_active,last_login_at,created_at FROM users WHERE '.$where.' ORDER BY created_at DESC, id DESC LIMIT '.$perPage.' OFFSET '.$offset);
+$list=$pdo->prepare("SELECT id,name,email,role,is_active,TRIM(major) AS major,last_login_at,created_at FROM users WHERE $where ORDER BY CASE WHEN TRIM(major)='' THEN 1 ELSE 0 END,TRIM(major) ASC,name ASC,created_at DESC,id DESC LIMIT $perPage OFFSET $offset");
 $list->execute($params);
 $users=$list->fetchAll();
 $counts=adminUserCounts($pdo);
 $fmt=fn($t)=>$t?date('M j, Y',strtotime($t)):'Never';
 $th='text-align:left;padding:8px 10px;font-size:0.72rem;color:var(--text-light);text-transform:uppercase;letter-spacing:0.03em;border-bottom:1px solid var(--border)';
 $td='padding:9px 10px;font-size:0.84rem;border-bottom:1px solid var(--border);vertical-align:top';
-$qs=($q!==''?'&q='.urlencode($q):'').($roleF!==''?'&role='.$roleF:'').($statusF!==''?'&status='.$statusF:'');
+$qs=($q!==''?'&q='.urlencode($q):'').($roleF!==''?'&role='.$roleF:'').($statusF!==''?'&status='.$statusF:'').($majorF!==''?'&major='.urlencode($majorF):'');
 
 function actionForm(string $csrf,int $id,string $action,string $label,string $cls,string $confirm=''):string{
   return '<form method="POST" style="display:inline-block;margin:2px 4px 2px 0"'.($confirm!==''?' onsubmit="return confirm(\''.htmlspecialchars($confirm,ENT_QUOTES).'\')"':'').'>'
@@ -154,23 +157,30 @@ include __DIR__ . '/../includes/admin_sidebar.php';
           <option value="active"<?=$statusF==='active'?' selected':''?>>Active</option>
           <option value="deactivated"<?=$statusF==='deactivated'?' selected':''?>>Deactivated</option>
         </select>
+        <select name="major" class="form-control" style="max-width:240px">
+          <option value="">All programs / majors</option>
+          <?php foreach($programOptions as $option):?>
+          <option value="<?=htmlspecialchars($option,ENT_QUOTES,'UTF-8')?>"<?=$majorF===$option?' selected':''?>><?=htmlspecialchars($option,ENT_QUOTES,'UTF-8')?></option>
+          <?php endforeach;?>
+        </select>
         <button type="submit" class="btn btn-primary btn-sm" style="width:auto"><i class="fas fa-search"></i> Search</button>
-        <?php if($q!==''||$roleF!==''||$statusF!==''):?><a href="admin_users.php" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Clear</a><?php endif;?>
+        <?php if($q!==''||$roleF!==''||$statusF!==''||$majorF!==''):?><a href="admin_users.php" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Clear</a><?php endif;?>
       </form>
       <div style="overflow-x:auto">
       <table class="rtable" style="width:100%;border-collapse:collapse">
         <thead><tr>
-          <th style="<?=$th?>">Account</th><th style="<?=$th?>">Role</th><th style="<?=$th?>">Status</th>
+          <th style="<?=$th?>">Account</th><th style="<?=$th?>">Program / Major</th><th style="<?=$th?>">Role</th><th style="<?=$th?>">Status</th>
           <th style="<?=$th?>">Last login</th><th style="<?=$th?>">Joined</th><th style="<?=$th?>">Actions</th>
         </tr></thead>
         <tbody>
         <?php if(!$users):?>
-          <tr><td colspan="6" style="<?=$td?>" class="text-muted">No accounts found.</td></tr>
+          <tr><td colspan="7" style="<?=$td?>" class="text-muted">No accounts found.</td></tr>
         <?php endif;?>
         <?php foreach($users as $u):
           $isSelf=(int)$u['id']===$adminId;$isAdmin=$u['role']==='admin';$active=(bool)$u['is_active'];?>
           <tr>
             <td style="<?=$td?>"><strong><?=htmlspecialchars($u['name'])?></strong><?=$isSelf?' <span class="badge badge-blue">You</span>':''?><br><span class="text-muted"><?=htmlspecialchars($u['email'])?></span></td>
+            <td data-label="Program / Major" style="<?=$td?>"><?=htmlspecialchars((string)($u['major']?:'Not specified'),ENT_QUOTES,'UTF-8')?></td>
             <td data-label="Role" style="<?=$td?>"><span class="badge <?=$isAdmin?'badge-primary':'badge-blue'?>"><?=$isAdmin?'Admin':'Student'?></span></td>
             <td data-label="Status" style="<?=$td?>"><span class="badge <?=$active?'badge-success':'badge-danger'?>"><?=$active?'Active':'Deactivated'?></span></td>
             <td data-label="Last login" style="<?=$td?>"><?=htmlspecialchars($fmt($u['last_login_at']))?></td>
