@@ -19,14 +19,28 @@ foreach (['"explanation"', '"microlearning"', '"quiz"', '"flashcard"'] as $key) 
 if (substr_count($prompt, 'Plants use light to make food.') !== 1 || !str_contains($system, 'valid JSON')) {
     throw new RuntimeException('A combined prompt should include the lesson once and require JSON.');
 }
+if (!str_contains($prompt, 'descriptive definition or explanation without the answer term')
+    || !str_contains($prompt, 'only the matching answer term')
+    || !str_contains($prompt, 'Generate all three ordered hints in this same response')) {
+    throw new RuntimeException('A combined flashcard prompt should require definition-to-term cards without answer leakage.');
+}
 
 $bundle = [
     'explanation' => [
         'topic' => 'Plants',
         'overview' => 'Plants use light to make food. This process supports plant growth.',
-        'sections' => [['heading' => 'Food', 'content' => 'Plants use light to make food.', 'source' => 'document']],
+        'sections' => [
+            ['heading' => 'Food', 'content' => 'Plants use light to make food. This process supports plant growth.', 'source' => 'document'],
+            ['heading' => 'Energy', 'content' => 'Light provides energy for the process. Plants store some energy in chemical form.', 'source' => 'document'],
+            ['heading' => 'Inputs', 'content' => 'Plants need light to make food. The lesson identifies light as an important input.', 'source' => 'document'],
+        ],
+        'key_terms' => [
+            ['term' => 'Light energy', 'definition' => 'Energy from light used by plants.', 'source' => 'document'],
+            ['term' => 'Plant growth', 'definition' => 'The development supported by food production.', 'source' => 'document'],
+            ['term' => 'Food production', 'definition' => 'The process plants use to make food.', 'source' => 'document'],
+        ],
         'related_background' => [],
-        'takeaways' => ['Plants use light.', 'Plants make food.', 'The process supports growth.'],
+        'takeaways' => ['Plants use light.', 'Plants make food.', 'The process supports growth.', 'Light provides energy.'],
     ],
     'microlearning' => [
         'units' => [[
@@ -51,8 +65,9 @@ $bundle = [
     'flashcard' => [
         'topic' => 'Plants',
         'flashcards' => [[
-            'front' => 'Process plants use to make food',
+            'front' => 'The process plants use to convert light energy into chemical energy.',
             'back' => 'Photosynthesis',
+            'hints' => ['P', 'Light conversion', 'Plants use sunlight to make stored food.'],
             'source' => 'document',
         ]],
     ],

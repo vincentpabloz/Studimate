@@ -92,7 +92,7 @@ include __DIR__ . '/../includes/sidebar.php';
         $pri=$pct<40?'Urgent':($pct<60?'High':'Medium');
         $bc=$pct<40?'badge-danger':($pct<60?'badge-warning':'badge-primary');
       ?>
-      <div class="lesson-item">
+      <div class="lesson-item recommendation-lesson-item">
         <div class="lesson-icon" style="background:<?=$c?>22;color:<?=$c?>">
           <i class="fas fa-chart-line"></i>
         </div>
@@ -108,10 +108,12 @@ include __DIR__ . '/../includes/sidebar.php';
             <?php endif;?>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:7px">
+        <div class="recommendation-lesson-actions">
           <span class="badge <?=$bc?>"><?=$pri?></span>
-          <a href="study.php?lesson_id=<?=$r['lesson_id']?>&amp;tab=explanation" class="btn btn-ghost btn-sm">Study</a>
-          <a href="study.php?lesson_id=<?=$r['lesson_id']?>&amp;tab=quiz" class="btn btn-primary btn-pill btn-sm" style="width:auto">Quiz</a>
+          <div class="recommendation-lesson-buttons">
+            <a href="study.php?lesson_id=<?=$r['lesson_id']?>&amp;tab=explanation" class="btn btn-ghost btn-sm recommendation-study-button">Study</a>
+            <a href="study.php?lesson_id=<?=$r['lesson_id']?>&amp;tab=quiz" class="btn btn-primary btn-pill btn-sm" style="width:auto">Quiz</a>
+          </div>
         </div>
       </div>
       <?php endforeach;?>

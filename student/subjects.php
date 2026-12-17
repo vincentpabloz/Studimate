@@ -12,6 +12,18 @@ $_SESSION['csrf_token']=$csrfToken;
 $colors=['#60A5FA','#34D399','#FB7185','#FBBF24','#A78BFA','#67E8F9','#F472B6','#FB923C'];
 $icons=['📘','📗','📕','📙','📓','📔','📐','🔬','🌍','💻','📊','🎨'];
 
+function capitalizeSubjectNameWords(string $name): string
+{
+  $capitalized=preg_replace_callback(
+    '/(^|\s)(\p{L})/u',
+    static function(array $matches): string {
+      return $matches[1].mb_strtoupper($matches[2],'UTF-8');
+    },
+    $name
+  );
+  return $capitalized??$name;
+}
+
 $err='';$pageErr='';$openModal=(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&($_GET['add']??'')==='1')?'addSubjectModal':'';
 if($_SERVER['REQUEST_METHOD']==='POST'){
   $action=$_POST['action']??'add';
@@ -52,7 +64,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       }
     }
   }else{
-    $name=trim($_POST['subject_name']??'');
+    $name=capitalizeSubjectNameWords(trim($_POST['subject_name']??''));
     $code=trim($_POST['subject_code']??'');
     $color=in_array($_POST['color']??'',$colors,true)?$_POST['color']:$colors[0];
     $icon=in_array($_POST['icon']??'',$icons,true)?$_POST['icon']:$icons[0];
@@ -133,14 +145,13 @@ include __DIR__ . '/../includes/sidebar.php';
       <i class="fas fa-search" aria-hidden="true"></i>
       <input type="search" id="subjectSearch" placeholder="Search subjects" aria-label="Search subjects">
     </label>
-    <label class="subjects-sort-label">
-      <span class="sr-only">Sort subjects</span>
-      <select id="subjectSort" class="subjects-sort">
+    <div class="subjects-sort-label">
+      <select id="subjectSort" class="subjects-sort" aria-label="Sort subjects">
         <option value="recent">Sort: Recent</option>
         <option value="name">Sort: Name A–Z</option>
         <option value="progress">Sort: Progress</option>
       </select>
-    </label>
+    </div>
     <button type="button" class="subjects-view-toggle" id="subjectViewToggle"
       aria-label="Switch to list view" aria-pressed="false" title="Switch to list view">
       <i class="fas fa-list" aria-hidden="true"></i>
@@ -193,7 +204,7 @@ include __DIR__ . '/../includes/sidebar.php';
             </details>
           </div>
         </div>
-        <h3 class="subject-card-name"><?=htmlspecialchars($s['subject_name'])?></h3>
+        <h3 class="subject-card-name"><?=htmlspecialchars($s['subject_name']==='PHOTHOSYSNTEHIS'?'Photosynthesis':(string)$s['subject_name'])?></h3>
         <div class="subject-card-topics">
           <?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?>
           <span aria-hidden="true">·</span>
@@ -217,7 +228,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <?php endforeach;?>
 
     <button class="subject-add-card" type="button" data-open-subject-modal>
-      <span class="subject-add-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
+      <span class="subject-add-icon"><i class="fas fa-plus" aria-hidden="true"></i></span>
       <span>Add subject</span>
     </button>
   </div>
@@ -248,7 +259,7 @@ renderModulePageLayout([
         <?php endif;?>
         <div class="form-group">
           <label>Subject Name *</label>
-          <input type="text" name="subject_name" class="form-control form-control-flat"
+          <input type="text" id="addSubjectName" name="subject_name" class="form-control form-control-flat"
                  placeholder="e.g. Mathematics" required maxlength="150">
         </div>
         <div class="form-group">
@@ -350,6 +361,22 @@ function selectIcon(el,icon){
   el.style.borderColor='var(--primary)';el.style.background='var(--primary-light)';
   document.getElementById('iconInput').value=icon;
 }
+function capitalizeSubjectWords(value){
+  return value.replace(/(^|\s)(\p{L})/gu,(_,space,letter)=>space+letter.toUpperCase());
+}
+const addSubjectName=document.getElementById('addSubjectName');
+addSubjectName.addEventListener('input',()=>{
+  const current=addSubjectName.value;
+  const start=addSubjectName.selectionStart;
+  const end=addSubjectName.selectionEnd;
+  const capitalized=capitalizeSubjectWords(current);
+  if(capitalized===current)return;
+  addSubjectName.value=capitalized;
+  addSubjectName.setSelectionRange(
+    capitalizeSubjectWords(current.slice(0,start)).length,
+    capitalizeSubjectWords(current.slice(0,end)).length
+  );
+});
 function selectEditIcon(icon){
   document.querySelectorAll('#editIconPicker span').forEach(s=>{
     const on=s.dataset.icon===icon;

@@ -144,7 +144,7 @@ function fcNav(dir){
 }
 
 // ---- STUDY MODAL ----
-let studyQuestions=[],studyAnswers=[],studyCardCount=0,studyQuestionIndex=0,studyCardIndex=0;
+let studyQuestions=[],studyAnswers=[],studyOptionOrder=[],studyCardCount=0,studyQuestionIndex=0,studyCardIndex=0,studyHintIndex=0;
 let studyLessonId=0,studyCsrfToken='',studyStatus=null,studyMode='',studyReturnFocus=null,studyToolIds={};
 let studyCountdownTimer=null,studyCountdownSeconds=0,studyModalBodyOverflow='',studyRequestId=0;
 let studyReportedItems=new Set();
@@ -158,6 +158,7 @@ function initStudyModal(questions,status,cardCount,lessonId,csrfToken,toolIds){
   document.getElementById('studyPrev').addEventListener('click',studyPrevious);
   document.getElementById('studyNext').addEventListener('click',studyNext);
   document.getElementById('studyRetake').addEventListener('click',startStudyQuiz);
+  document.getElementById('studyHintButton').addEventListener('click',showStudyHint);
   modal.addEventListener('click',event=>{if(event.target===modal)closeStudyModal()});
   modal.addEventListener('click',event=>{
     const target=event.target instanceof Element?event.target.closest('[data-study-report]'):null;
@@ -183,15 +184,7 @@ function openStudyMode(mode){
   document.getElementById('studyModalFooter').hidden=false;
   document.getElementById('studyModalTitle').textContent=mode==='quiz'?'Quiz':'Flashcards';
   if(mode==='flashcard'){
-    studyCardIndex=0;
-    document.querySelectorAll('.study-fc-scene').forEach((card,index)=>{
-      card.hidden=index!==0;
-      card.classList.remove('flipped');
-      card.setAttribute('aria-pressed','false');
-      card.tabIndex=index===0?0:-1;
-      setStudyCardSide(card,false,false);
-    });
-    updateStudyNavigation();
+    showStudyCard(0);
   }else{
     document.getElementById('studyModalFooter').hidden=true;
     document.getElementById('studyQuizLoading').hidden=false;
@@ -261,11 +254,29 @@ function showStudyEligibility(){
   renderStudyResults(latest.score,latest.total,studyStatus);
 }
 
+function shuffleStudyAnswerOptions(){
+  const previousOrder=studyOptionOrder;
+  studyOptionOrder=studyQuestions.map((question,questionIndex)=>{
+    const order=question.options.map((_,index)=>index);
+    for(let index=order.length-1;index>0;index--){
+      const swapIndex=Math.floor(Math.random()*(index+1));
+      [order[index],order[swapIndex]]=[order[swapIndex],order[index]];
+    }
+    const baseline=previousOrder[questionIndex]||question.options.map((_,index)=>index);
+    if(order.length>1&&order.every((index,position)=>index===baseline[position])){
+      const lastIndex=order.length-1;
+      [order[lastIndex-1],order[lastIndex]]=[order[lastIndex],order[lastIndex-1]];
+    }
+    return order;
+  });
+}
+
 function startStudyQuiz(){
   if(studyCountdownTimer){clearInterval(studyCountdownTimer);studyCountdownTimer=null}
   studyMode='quiz';
   studyQuestionIndex=0;
   studyAnswers=Array(studyQuestions.length).fill(null);
+  shuffleStudyAnswerOptions();
   document.getElementById('studyQuizResults').hidden=true;
   document.getElementById('studyQuizQuestion').hidden=false;
   document.getElementById('studyModalFooter').hidden=false;
@@ -279,6 +290,7 @@ function renderStudyQuestion(){
   const percent=((studyQuestionIndex+1)/total)*100;
   document.getElementById('studyProgressPill').textContent=`Question ${studyQuestionIndex+1} of ${total}`;
   document.getElementById('studyProgressBar').style.width=`${percent}%`;
+  document.getElementById('studyQuestionNumber').textContent=`Question ${studyQuestionIndex+1}`;
   document.getElementById('studyQuestion').textContent=question.question;
   const sourceBadge=document.getElementById('studyQuestionSource');
   sourceBadge.hidden=question.source!=='extended';
@@ -291,24 +303,22 @@ function renderStudyQuestion(){
   reportStatus.textContent='';
   const options=document.getElementById('studyOptions');
   options.replaceChildren();
-  const keys=['A','B','C','D'];
-  question.options.forEach((option,index)=>{
+  const optionOrder=studyOptionOrder[studyQuestionIndex]||question.options.map((_,index)=>index);
+  optionOrder.forEach(originalIndex=>{
+    const option=question.options[originalIndex];
     const button=document.createElement('button');
     button.type='button';
     button.className='study-option';
     const selected=studyAnswers[studyQuestionIndex];
-    if(selected!==null&&index===question.correct)button.classList.add('is-correct');
-    if(selected===index&&selected!==question.correct)button.classList.add('is-wrong');
+    if(selected!==null&&originalIndex===question.correct)button.classList.add('is-correct');
+    if(selected===originalIndex&&selected!==question.correct)button.classList.add('is-wrong');
     button.disabled=studyAnswers[studyQuestionIndex]!==null;
-    button.setAttribute('aria-pressed',selected===index?'true':'false');
-    const key=document.createElement('span');
-    key.className='study-option-key';
-    key.textContent=keys[index];
+    button.setAttribute('aria-pressed',selected===originalIndex?'true':'false');
     const text=document.createElement('span');
     text.className='study-option-text';
     text.textContent=option;
-    button.append(key,text);
-    button.addEventListener('click',()=>selectStudyAnswer(index));
+    button.append(text);
+    button.addEventListener('click',()=>selectStudyAnswer(originalIndex));
     options.appendChild(button);
   });
   const selected=studyAnswers[studyQuestionIndex];
@@ -321,7 +331,7 @@ function renderStudyQuestion(){
     const message=document.createElement('strong');
     message.textContent=isCorrect?'Correct!':'Not quite.';
     const answer=document.createElement('span');
-    answer.textContent=`Correct answer: ${keys[question.correct]}. ${question.options[question.correct]}`;
+    answer.textContent=`Correct answer: ${question.options[question.correct]}`;
     feedback.append(message,answer);
     if(question.explanation){
       const explanation=document.createElement('span');
@@ -388,6 +398,7 @@ function showStudyCard(index){
     setStudyCardSide(card,false,false);
   });
   studyCardIndex=index;
+  resetStudyHints(cards[index]);
   const sourceBadge=document.getElementById('studyFlashcardSource');
   sourceBadge.hidden=cards[index].dataset.source!=='extended';
   const reportButton=document.querySelector('[data-study-report="flashcard"]');
@@ -400,6 +411,35 @@ function showStudyCard(index){
   document.getElementById('studyProgressPill').textContent=`Card ${index+1} of ${studyCardCount}`;
   document.getElementById('studyProgressBar').style.width=`${((index+1)/studyCardCount)*100}%`;
   updateStudyNavigation();
+}
+
+function resetStudyHints(card){
+  studyHintIndex=0;
+  const hints=[card.dataset.hintOne,card.dataset.hintTwo,card.dataset.hintThree].filter(Boolean);
+  const controls=document.getElementById('studyHintControls');
+  const button=document.getElementById('studyHintButton');
+  const text=document.getElementById('studyHintText');
+  controls.hidden=hints.length===0;
+  button.hidden=hints.length===0;
+  button.disabled=hints.length===0;
+  button.textContent='Show hint 1';
+  text.textContent='';
+  text.hidden=true;
+}
+
+function showStudyHint(){
+  const card=document.getElementById(`studyFc${studyCardIndex}`);
+  const button=document.getElementById('studyHintButton');
+  const text=document.getElementById('studyHintText');
+  if(!card||button.disabled)return;
+  const hints=[card.dataset.hintOne,card.dataset.hintTwo,card.dataset.hintThree].filter(Boolean);
+  if(studyHintIndex>=hints.length)return;
+  const hint=hints[studyHintIndex];
+  studyHintIndex++;
+  text.textContent=`Hint ${studyHintIndex}: ${hint}`;
+  text.hidden=false;
+  button.disabled=studyHintIndex>=hints.length;
+  button.textContent=button.disabled?'All hints shown':`Show hint ${studyHintIndex+1}`;
 }
 
 async function reportStudyItem(button){
@@ -454,9 +494,10 @@ function setStudyCardSide(card,flipped,animate){
     card.addEventListener('animationend',()=>card.classList.remove('is-flipping'),{once:true});
   }
   card.setAttribute('aria-pressed',flipped?'true':'false');
-  const definition=card.querySelector('.fc-front .fc-text')?.textContent||'';
-  const term=card.querySelector('.fc-back .fc-text')?.textContent||'';
-  card.setAttribute('aria-label',flipped?`Flashcard term: ${term}. Flip to show the definition`:`Flashcard definition: ${definition}. Flip to reveal the term`);
+  const prompt=card.querySelector('.fc-front .fc-text')?.textContent||'';
+  const answer=card.querySelector('.fc-back .fc-text')?.textContent||'';
+  document.getElementById('studyHintControls').hidden=flipped;
+  card.setAttribute('aria-label',flipped?`Flashcard answer: ${answer}. Flip to show the clue`:`Flashcard clue: ${prompt}. Flip to reveal the answer`);
 }
 window.flipStudyCard=flipStudyCard;
 
@@ -783,6 +824,265 @@ function initProfileSetupDialog(){
   trigger.addEventListener('click',()=>dialog.showModal());
   if(closeButton)closeButton.addEventListener('click',()=>dialog.close());
   if(dialog.dataset.openOnLoad==='true')dialog.showModal();
+}
+
+function initAutocompleteFields(){
+  document.querySelectorAll('[data-autocomplete]').forEach(field=>{
+    const input=field.querySelector('[data-autocomplete-input]');
+    const list=field.querySelector('[role="listbox"]');
+    const toggle=field.querySelector('[data-autocomplete-toggle]');
+    const empty=field.querySelector('[data-autocomplete-empty]');
+    if(!input||!list||!toggle)return;
+    const options=Array.from(field.querySelectorAll('[data-autocomplete-option]'));
+    const groups=Array.from(field.querySelectorAll('[data-autocomplete-group]'));
+    let activeIndex=-1;
+    let suppressFocusOpen=false;
+
+    options.forEach((option,index)=>{
+      if(!option.id)option.id=`${list.id}-option-${index}`;
+    });
+
+    const visibleOptions=()=>options.filter(option=>!option.hidden);
+    const setActive=index=>{
+      const visible=visibleOptions();
+      activeIndex=index<0||!visible.length?-1:Math.min(index,visible.length-1);
+      options.forEach(option=>{
+        const selected=option===visible[activeIndex];
+        option.classList.toggle('is-active',selected);
+      });
+      if(activeIndex<0)input.removeAttribute('aria-activedescendant');
+      else{
+        const active=visible[activeIndex];
+        input.setAttribute('aria-activedescendant',active.id);
+        active.scrollIntoView({block:'nearest'});
+      }
+    };
+    const setOpen=open=>{
+      field.classList.toggle('is-open',open);
+      list.hidden=!open;
+      input.setAttribute('aria-expanded',open?'true':'false');
+      toggle.setAttribute('aria-expanded',open?'true':'false');
+      if(!open)setActive(-1);
+    };
+    const filterOptions=showAll=>{
+      const query=showAll?'':input.value.trim().toLocaleLowerCase();
+      options.forEach(option=>{
+        option.hidden=query!==''&&!option.textContent.trim().toLocaleLowerCase().includes(query);
+      });
+      groups.forEach(group=>{
+        group.hidden=!Array.from(group.querySelectorAll('[data-autocomplete-option]')).some(option=>!option.hidden);
+      });
+      const hasMatches=visibleOptions().length>0;
+      if(empty)empty.hidden=hasMatches;
+      setOpen(true);
+      setActive(-1);
+    };
+    const chooseOption=option=>{
+      if(field.dataset.autocompleteNavigate==='true'){
+        const url=new URL(field.dataset.autocompleteUrl,window.location.href);
+        url.searchParams.set('lesson_id',option.dataset.value);
+        url.searchParams.set('tab',field.dataset.autocompleteTab);
+        window.location.assign(url);
+        return;
+      }
+      input.value=option.textContent.trim();
+      options.forEach(candidate=>candidate.setAttribute('aria-selected',candidate===option?'true':'false'));
+      setOpen(false);
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+      suppressFocusOpen=true;
+      input.focus();
+      suppressFocusOpen=false;
+    };
+
+    input.addEventListener('focus',()=>{if(!suppressFocusOpen)filterOptions(true)});
+    input.addEventListener('input',()=>filterOptions(false));
+    input.addEventListener('keydown',event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();
+        if(list.hidden)filterOptions(true);
+        const direction=event.key==='ArrowDown'?1:-1;
+        const visible=visibleOptions();
+        setActive(activeIndex<0?(direction>0?0:visible.length-1):activeIndex+direction);
+      }else if(event.key==='Enter'&&!list.hidden&&activeIndex>=0){
+        event.preventDefault();
+        const visible=visibleOptions();
+        if(visible[activeIndex])chooseOption(visible[activeIndex]);
+      }else if(event.key==='Escape'&&!list.hidden){
+        event.preventDefault();
+        setOpen(false);
+      }
+    });
+    toggle.addEventListener('click',()=>{
+      if(list.hidden)filterOptions(true);
+      else setOpen(false);
+      suppressFocusOpen=true;
+      input.focus();
+      suppressFocusOpen=false;
+    });
+    options.forEach(option=>{
+      option.addEventListener('pointerdown',event=>event.preventDefault());
+      option.addEventListener('click',()=>chooseOption(option));
+    });
+    input.addEventListener('blur',()=>{
+      window.setTimeout(()=>{
+        if(!field.contains(document.activeElement))setOpen(false);
+      },120);
+    });
+    document.addEventListener('click',event=>{
+      if(!field.contains(event.target))setOpen(false);
+    });
+  });
+}
+
+function initStyledSelects(){
+  document.querySelectorAll('.analytics-chart-mode,.subjects-sort').forEach(select=>{
+    if(select.dataset.styledSelectInitialized==='true')return;
+    const accessibleName=select.getAttribute('aria-label')||select.id||'Choose an option';
+    const field=document.createElement('span');
+    field.className='styled-select-field';
+    if(select.classList.contains('analytics-progress-lesson-select')){
+      field.classList.add('analytics-progress-lesson-field');
+    }
+
+    const trigger=document.createElement('button');
+    trigger.type='button';
+    trigger.className='styled-select-trigger '+select.className;
+    trigger.setAttribute('role','combobox');
+    trigger.setAttribute('aria-label',accessibleName);
+    trigger.setAttribute('aria-haspopup','listbox');
+    trigger.setAttribute('aria-expanded','false');
+    trigger.disabled=select.disabled;
+
+    const selectedValue=document.createElement('span');
+    selectedValue.className='styled-select-value';
+    const chevron=document.createElement('i');
+    chevron.className='fas fa-chevron-down styled-select-chevron';
+    chevron.setAttribute('aria-hidden','true');
+    trigger.append(selectedValue,chevron);
+
+    const list=document.createElement('div');
+    list.id=(select.id||'styledSelect')+'Options';
+    list.className='autocomplete-options styled-select-options';
+    list.setAttribute('role','listbox');
+    list.setAttribute('aria-label',accessibleName);
+    list.hidden=true;
+    trigger.setAttribute('aria-controls',list.id);
+
+    const options=Array.from(select.options).map((nativeOption,index)=>{
+      const option=document.createElement('button');
+      option.type='button';
+      option.id=list.id+'-'+index;
+      option.className='autocomplete-option styled-select-option';
+      option.setAttribute('role','option');
+      option.setAttribute('aria-selected',nativeOption.selected?'true':'false');
+      option.textContent=nativeOption.label||nativeOption.textContent.trim();
+      option.disabled=nativeOption.disabled;
+      option.tabIndex=-1;
+      list.appendChild(option);
+      return option;
+    });
+
+    let activePosition=-1;
+    const enabledIndexes=()=>options.reduce((indexes,option,index)=>{
+      if(!option.disabled)indexes.push(index);
+      return indexes;
+    },[]);
+    const setActive=position=>{
+      const enabled=enabledIndexes();
+      if(!enabled.length){
+        activePosition=-1;
+        trigger.removeAttribute('aria-activedescendant');
+        return;
+      }
+      activePosition=(position%enabled.length+enabled.length)%enabled.length;
+      const activeIndex=enabled[activePosition];
+      options.forEach((option,index)=>option.classList.toggle('is-active',index===activeIndex));
+      trigger.setAttribute('aria-activedescendant',options[activeIndex].id);
+      options[activeIndex].scrollIntoView({block:'nearest'});
+    };
+    const syncSelected=()=>{
+      const selected=select.options[select.selectedIndex];
+      selectedValue.textContent=selected?selected.label||selected.textContent.trim():'Select an option';
+      options.forEach((option,index)=>{
+        option.setAttribute('aria-selected',index===select.selectedIndex?'true':'false');
+      });
+    };
+    const setOpen=open=>{
+      field.classList.toggle('is-open',open);
+      list.hidden=!open;
+      trigger.setAttribute('aria-expanded',open?'true':'false');
+      if(open){
+        const enabled=enabledIndexes();
+        const selectedPosition=enabled.indexOf(select.selectedIndex);
+        setActive(selectedPosition>=0?selectedPosition:0);
+      }else{
+        activePosition=-1;
+        trigger.removeAttribute('aria-activedescendant');
+        options.forEach(option=>option.classList.remove('is-active'));
+      }
+    };
+    const choose=index=>{
+      if(!select.options[index]||select.options[index].disabled)return;
+      select.selectedIndex=index;
+      syncSelected();
+      setOpen(false);
+      trigger.focus();
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    const moveActive=direction=>{
+      const enabled=enabledIndexes();
+      if(!enabled.length)return;
+      const position=activePosition<0?(direction>0?0:enabled.length-1):activePosition+direction;
+      setActive(position);
+    };
+
+    syncSelected();
+    trigger.addEventListener('click',()=>setOpen(list.hidden));
+    trigger.addEventListener('keydown',event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();
+        const direction=event.key==='ArrowDown'?1:-1;
+        if(list.hidden)setOpen(true);
+        moveActive(direction);
+      }else if(event.key==='Home'&&!list.hidden){
+        event.preventDefault();
+        setActive(0);
+      }else if(event.key==='End'&&!list.hidden){
+        event.preventDefault();
+        setActive(enabledIndexes().length-1);
+      }else if((event.key==='Enter'||event.key===' ')&&list.hidden){
+        event.preventDefault();
+        setOpen(true);
+      }else if((event.key==='Enter'||event.key===' ')&&!list.hidden&&activePosition>=0){
+        event.preventDefault();
+        choose(enabledIndexes()[activePosition]);
+      }else if(event.key==='Escape'&&!list.hidden){
+        event.preventDefault();
+        setOpen(false);
+      }
+    });
+    options.forEach((option,index)=>{
+      option.addEventListener('pointerdown',event=>event.preventDefault());
+      option.addEventListener('click',()=>choose(index));
+    });
+    select.addEventListener('change',syncSelected);
+    trigger.addEventListener('blur',()=>{
+      window.setTimeout(()=>{
+        if(!field.contains(document.activeElement))setOpen(false);
+      },0);
+    });
+    document.addEventListener('click',event=>{
+      if(!field.contains(event.target))setOpen(false);
+    });
+
+    select.hidden=true;
+    select.tabIndex=-1;
+    select.setAttribute('aria-hidden','true');
+    select.classList.add('styled-select-native');
+    select.dataset.styledSelectInitialized='true';
+    field.append(trigger,list);
+    select.insertAdjacentElement('afterend',field);
+  });
 }
 
 function initProfileTutorialDialog(){
@@ -1277,6 +1577,8 @@ function initScheduleDayDetails(){
 
 function initMain(){
   initColorPicker();
+  initAutocompleteFields();
+  initStyledSelects();
   initSidebarToggle();
   initLogoutConfirmation();
   initSubjectActionMenus();

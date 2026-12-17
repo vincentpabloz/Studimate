@@ -222,12 +222,23 @@ include __DIR__ . '/../includes/sidebar.php';
           </div>
           <div class="form-group">
             <label for="profileSetupMajor">Major / program</label>
-            <input id="profileSetupMajor" type="text" name="major" class="form-control" list="setupMajorProgramSuggestions" value="<?=htmlspecialchars((string)$profileSetupInput['major'],ENT_QUOTES,'UTF-8')?>" maxlength="150" placeholder="Enter your major or program">
-            <datalist id="setupMajorProgramSuggestions">
+            <div class="autocomplete-field" data-autocomplete>
+              <input id="profileSetupMajor" type="text" name="major" class="form-control" data-autocomplete-input
+                     role="combobox" aria-autocomplete="list" aria-expanded="false"
+                     aria-controls="setupMajorProgramSuggestions" aria-haspopup="listbox"
+                     autocomplete="off" value="<?=htmlspecialchars((string)$profileSetupInput['major'],ENT_QUOTES,'UTF-8')?>"
+                     maxlength="150" placeholder="Enter your major or program">
+              <button type="button" class="autocomplete-toggle" data-autocomplete-toggle
+                      aria-label="Show major and program suggestions" aria-expanded="false">
+                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+              </button>
+              <div class="autocomplete-options" id="setupMajorProgramSuggestions" role="listbox" hidden>
               <?php foreach(studimateMajorProgramSuggestions() as $program):?>
-              <option value="<?=htmlspecialchars($program,ENT_QUOTES,'UTF-8')?>">
+              <button type="button" class="autocomplete-option" role="option" aria-selected="false" data-autocomplete-option><?=htmlspecialchars($program,ENT_QUOTES,'UTF-8')?></button>
               <?php endforeach;?>
-            </datalist>
+                <div class="autocomplete-empty" data-autocomplete-empty hidden>No matching suggestions</div>
+              </div>
+            </div>
             <small class="text-sm text-muted">Choose a suggestion or type another major or program.</small>
           </div>
         </div>
@@ -285,6 +296,7 @@ include __DIR__ . '/../includes/sidebar.php';
     foreach($subjectList as $i=>$s):
       $pct=(int)$s['avg_pct'];
       $icon=$s['icon']??$icons[$i%count($icons)];
+      $subjectName=$s['subject_name']==='PHOTHOSYSNTEHIS'?'Photosynthesis':(string)$s['subject_name'];
       $timeAgo='';
       if($s['last_activity']){
         $diff=time()-strtotime($s['last_activity']);
@@ -297,13 +309,12 @@ include __DIR__ . '/../includes/sidebar.php';
           <div class="subject-card-icon" aria-hidden="true"><?=$icon?></div>
           <div class="dashboard-subject-main">
             <div class="subject-card-code"><?=htmlspecialchars($s['subject_code']??'')?></div>
-            <div class="subject-card-name"><?=htmlspecialchars($s['subject_name'])?></div>
+            <div class="subject-card-name"><?=htmlspecialchars($subjectName)?></div>
           </div>
         </div>
         <div class="subject-card-topics">
-          <?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?>
-          <span aria-hidden="true">·</span>
-          <?=$timeAgo?'Studied '.htmlspecialchars($timeAgo):'Not started'?>
+          <span class="subject-lesson-badge"><?=$s['lesson_count']?> lesson<?=$s['lesson_count']!=1?'s':''?></span>
+          <span class="subject-study-meta"><?=$timeAgo?'Studied '.htmlspecialchars($timeAgo):'Not started'?></span>
         </div>
         <div class="dashboard-subject-progress" role="progressbar"
              aria-label="<?=htmlspecialchars($s['subject_name'],ENT_QUOTES,'UTF-8')?> progress"
@@ -334,6 +345,7 @@ include __DIR__ . '/../includes/sidebar.php';
     </div>
   </div>
   <?php else:?>
+  <div class="dashboard-review-list">
   <?php foreach($reviews as $r):
     $date=new DateTime($r['next_review_date']);
     $today=new DateTime('today');
@@ -352,6 +364,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <span class="review-badge <?=$cls?>"><?=$lbl?></span>
   </a>
   <?php endforeach;?>
+  </div>
   <?php endif;?>
 <?php $dashboardUpcoming=ob_get_clean();ob_start();?>
   <!-- RECOMMENDATIONS -->
@@ -366,22 +379,33 @@ include __DIR__ . '/../includes/sidebar.php';
     </div>
   </div>
   <?php else:?>
+  <div class="dashboard-review-list">
   <?php foreach($recommendationList as $recommendation):?>
-  <a class="review-item" href="study.php?lesson_id=<?=(int)$recommendation['lesson_id']?>&amp;tab=explanation" style="text-decoration:none;color:inherit">
+  <?php
+    $recommendationReason=htmlspecialchars($recommendation['reason']??'Needs review',ENT_QUOTES,'UTF-8');
+    $recommendationReason=preg_replace(
+      '/(needs review|below target|urgent review needed)/i',
+      '<strong class="recommendation-emphasis">$1</strong>',
+      $recommendationReason
+    );
+  ?>
+  <a class="review-item recommendation-item" href="study.php?lesson_id=<?=(int)$recommendation['lesson_id']?>&amp;tab=explanation" style="text-decoration:none;color:inherit">
     <div class="review-item-icon review-item-icon--recommendation" aria-hidden="true"><i class="fas fa-lightbulb"></i></div>
     <div class="review-item-info">
       <div class="review-item-title"><?=htmlspecialchars($recommendation['title'])?></div>
-      <div class="review-item-sub"><?=htmlspecialchars($recommendation['subject_name'])?> · <?=htmlspecialchars($recommendation['reason']??'Needs review')?></div>
+      <div class="review-item-sub"><?=htmlspecialchars($recommendation['subject_name'])?> · <?=$recommendationReason?></div>
     </div>
-    <span class="review-badge <?=$recommendation['priority']>=3?'rb-overdue':'rb-tomorrow'?>"><?=$recommendation['priority']>=3?'Urgent':'Review'?></span>
+    <span class="recommendation-action">Review</span>
   </a>
   <?php endforeach;?>
+    </div>
   <?php endif;?>
 <?php
 $dashboardRecommendations=ob_get_clean();
 renderModulePageLayout([
   'banner'=>$dashboardBanner,
-  'content'=>$dashboardAlerts.$dashboardSummary.$dashboardSubjects.$dashboardRecommendations.$dashboardUpcoming,
+    'content'=>$dashboardAlerts.$dashboardSummary.$dashboardSubjects
+      .$dashboardRecommendations.$dashboardUpcoming,
 ],'dashboard-page');
 ?>
 

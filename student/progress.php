@@ -167,24 +167,23 @@ include __DIR__ . '/../includes/sidebar.php';
       <?php if(!empty($quizAttempts)):?>
       <div class="analytics-chart-controls">
         <?php if(count($quizSubjectOptions)>1):?>
-        <label class="analytics-chart-mode-label">
-          <span class="sr-only">Filter quiz scores by subject</span>
-          <select class="analytics-chart-mode analytics-chart-subject" id="scoreChartSubject">
+        <div class="analytics-chart-mode-label">
+          <select class="analytics-chart-mode analytics-chart-subject" id="scoreChartSubject"
+                  aria-label="Filter quiz scores by subject">
             <option value="all">All subjects</option>
             <?php foreach($quizSubjectOptions as $subjectId=>$subjectName):?>
             <option value="<?=(int)$subjectId?>"><?=htmlspecialchars($subjectName)?></option>
             <?php endforeach;?>
           </select>
-        </label>
+        </div>
         <?php endif;?>
-        <label class="analytics-chart-mode-label">
-          <span class="sr-only">Score breakdown</span>
-          <select class="analytics-chart-mode" id="scoreChartMode">
+        <div class="analytics-chart-mode-label">
+          <select class="analytics-chart-mode" id="scoreChartMode" aria-label="Score breakdown">
             <option value="subject">By subject</option>
             <option value="lesson">By lesson</option>
             <option value="attempt">Attempts (latest 20)</option>
           </select>
-        </label>
+        </div>
       </div>
       <?php endif;?>
     </div>
@@ -203,14 +202,14 @@ include __DIR__ . '/../includes/sidebar.php';
   <div class="card mb-6">
     <div class="card-header analytics-attempts-header">
       <h3>Progress by lesson</h3>
-      <label class="analytics-chart-mode-label">
-        <span class="sr-only">Choose a lesson to view quiz progress</span>
-        <select class="analytics-chart-mode analytics-progress-lesson-select" id="quizProgressLesson">
+      <div class="analytics-chart-mode-label">
+        <select class="analytics-chart-mode analytics-progress-lesson-select" id="quizProgressLesson"
+                aria-label="Choose a lesson to view quiz progress">
           <?php foreach($quizProgressData as $lessonId=>$series):?>
           <option value="<?=(int)$lessonId?>"><?=htmlspecialchars($series['label'])?></option>
           <?php endforeach;?>
         </select>
-      </label>
+      </div>
     </div>
     <div class="card-body">
       <p class="analytics-chart-description">Every saved quiz attempt for the selected lesson.</p>
@@ -227,15 +226,15 @@ include __DIR__ . '/../includes/sidebar.php';
       <h3>⚡ Microlearning</h3>
       <?php if($microSubjectOptions):?>
       <form method="get" class="analytics-chart-controls">
-        <label class="analytics-chart-mode-label">
-          <span class="sr-only">Filter microlearning by subject</span>
-          <select class="analytics-chart-mode" id="microSubjectFilter" name="micro_subject_id" onchange="this.form.submit()">
+        <div class="analytics-chart-mode-label">
+          <select class="analytics-chart-mode" id="microSubjectFilter" name="micro_subject_id"
+                  aria-label="Filter microlearning by subject" onchange="this.form.submit()">
             <option value="all" <?=$microSubjectFilter===0?'selected':''?>>All subjects</option>
             <?php foreach($microSubjectOptions as $subjectId=>$subjectName):?>
             <option value="<?=(int)$subjectId?>" <?=$microSubjectFilter===(int)$subjectId?'selected':''?>><?=htmlspecialchars($subjectName)?></option>
             <?php endforeach;?>
           </select>
-        </label>
+        </div>
       </form>
       <?php endif;?>
     </div>

@@ -8,8 +8,18 @@ if (count($quiz) !== 1 || $quiz[0]['question'] !== 'Which option is correct?' ||
 }
 
 $flashcards = parseFC("FRONT: Term\nBACK: Definition\nFRONT: Second term\nBACK: Second definition");
-if (count($flashcards) !== 2 || $flashcards[1] !== ['front' => 'Second term', 'back' => 'Second definition']) {
+if (count($flashcards) !== 2 || $flashcards[1] !== ['front' => 'Second term', 'back' => 'Second definition', 'hints' => []]) {
     throw new RuntimeException('Saved flashcards should parse into interactive front/back cards.');
+}
+$jsonFlashcards = json_encode([
+    'flashcards' => [[
+        'front' => 'A process plants use to convert light energy into chemical energy.',
+        'back' => 'Photosynthesis',
+        'hints' => ['P', 'Light conversion', 'Plants use sunlight to make stored food.'],
+    ]],
+]);
+if (parseFC($jsonFlashcards)[0]['hints'] !== ['P', 'Light conversion', 'Plants use sunlight to make stored food.']) {
+    throw new RuntimeException('Saved flashcards should retain their pre-generated hints.');
 }
 
 if (parseQuiz('Invalid quiz') !== [] || parseFC('Invalid flashcards') !== []) {
@@ -43,7 +53,8 @@ $prompts = [
 ];
 if ($prompts[0][0] !== $prompts[1][0] || $prompts[1][0] !== $prompts[2][0]
     || !str_contains($prompts[0][1], 'up to 4 multiple-choice questions')
-    || !str_contains($prompts[1][1], 'detailed question asking for the meaning')
+    || !str_contains($prompts[1][1], 'definition-to-term flashcards')
+    || !str_contains($prompts[1][1], 'Generate all three progressive hints as part of this same response')
     || !str_contains($prompts[2][1], 'related_background array')) {
     throw new RuntimeException('Study outputs should share one system prompt and use type-specific user prompts.');
 }
@@ -53,10 +64,9 @@ $sourceOnlyPrompts = [
     buildPrompt('flashcard', 'Plants convert light energy.', 4, false),
     buildPrompt('explanation', 'Plants convert light energy.', 4, false),
 ];
-if (!str_contains($sourceOnlyPrompts[0][0], 'Do not add outside knowledge')
-    || !str_contains($sourceOnlyPrompts[0][1], 'using only the supplied lesson material')
-    || !str_contains($sourceOnlyPrompts[1][1], 'using only the supplied lesson material')
-    || !str_contains($sourceOnlyPrompts[2][1], 'using only the supplied lesson material')
+if (!str_contains($sourceOnlyPrompts[0][0], 'every generated item must use source "document"')
+    || !str_contains($sourceOnlyPrompts[1][1], 'Use accurate information from the supplied lesson material')
+    || !str_contains($sourceOnlyPrompts[2][1], 'use only lesson-supported information')
     || !str_contains($sourceOnlyPrompts[2][1], 'related_background to an empty array')) {
     throw new RuntimeException('Source-only prompts must not request extended lesson knowledge.');
 }
@@ -85,18 +95,36 @@ $invalidFlashcards = json_encode([
     'flashcards' => [['front' => 'Photosynthesis', 'back' => 'Plants convert light into chemical energy.', 'source' => 'document']],
 ]);
 if (validateStudyOutput('flashcard', $invalidFlashcards, 4, false, $validationError) !== null) {
-    throw new RuntimeException('Flashcards with short fronts and long answers must be rejected.');
+    throw new RuntimeException('Flashcards that put the term on the front and an explanation on the back must be rejected.');
 }
 $validFlashcards = json_encode([
     'topic' => 'Photosynthesis',
     'flashcards' => [[
-        'front' => 'What process allows plants to convert light into stored chemical energy?',
+        'front' => 'The process plants use to convert light energy into stored chemical energy.',
         'back' => 'Photosynthesis',
+        'hints' => ['P', 'Light conversion', 'Plants use sunlight to make stored food.'],
         'source' => 'document',
     ]],
 ]);
 if (validateStudyOutput('flashcard', $validFlashcards, 4, false, $validationError) === null) {
-    throw new RuntimeException('Flashcards should use a detailed question and concise answer.');
+    throw new RuntimeException('Flashcards should use a clear definition on the front and only the term on the back.');
+}
+$answerLeakingFlashcards = json_encode([
+    'topic' => 'Photosynthesis',
+    'flashcards' => [[
+        'front' => 'Photosynthesis is the process plants use to convert light energy.',
+        'back' => 'Photosynthesis',
+        'hints' => ['P', 'Light conversion', 'Plants use sunlight to make stored food.'],
+        'source' => 'document',
+    ]],
+]);
+if (validateStudyOutput('flashcard', $answerLeakingFlashcards, 4, false, $validationError) !== null) {
+    throw new RuntimeException('Flashcard definitions must not reveal their answer term.');
+}
+$invalidHints = json_decode($validFlashcards, true);
+$invalidHints['flashcards'][0]['hints'][0] = 'X';
+if (validateStudyOutput('flashcard', json_encode($invalidHints), 4, false, $validationError) !== null) {
+    throw new RuntimeException('The first flashcard hint must be the first letter of its answer term.');
 }
 $summarySections = [];
 for ($index = 1; $index <= 5; $index++) {

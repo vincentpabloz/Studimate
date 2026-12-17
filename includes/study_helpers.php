@@ -34,8 +34,8 @@ function buildPrompt(string $type, string $lessonText, int $n, bool $allowExtend
         $user = "Create up to $n multiple-choice questions. Each question must test a different idea, use options A-D with exactly one correct answer, include plausible same-topic distractors, and have a one-sentence explanation. Aim for 30% recall, 50% understanding, and 20% application. Do not use 'all/none of the above' or negative wording. JSON shape: "
             . '{"topic":"...","questions":[{"question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"...","source":"document"}]}.';
     } elseif ($type === 'flashcard') {
-        $user = "Create up to $n flashcards, one idea per card. Each front must be a term, concept, name, process, or short label, never a question and never ending with a question mark. Each back must be a clear 1-3 sentence explanation. JSON shape: "
-            . '{"topic":"...","flashcards":[{"front":"...","back":"...","source":"document"}]}.';
+        $user = "Create up to $n definition-to-term flashcards, using one concept per card. The front must be a clear, complete, descriptive definition, explanation, characteristic, or function that identifies the concept. Do not write a generic question such as 'What is...?', and do not reveal or include the answer term in the front. The back must contain only the matching correct term, concept, or name, with no explanation. Generate all three progressive hints as part of this same response, not later. Hint 1 must be exactly the first letter of the back term. Hint 2 must be an important keyword or clue. Hint 3 must be a short, simpler explanation that helps recall the term. None of the hints may state or include the full answer term. Do not create multiple-choice questions. Use accurate information from the supplied lesson material. JSON shape: "
+            . '{"topic":"...","flashcards":[{"front":"Definition without the answer term","back":"Matching term only","hints":["P","Important clue","Short, simpler explanation"],"source":"document"}]}.';
     } else {
         $user = 'Create an informative study guide, not a short abstract. Write a 2-4 sentence overview, then 3-7 clearly named sections that organize the lesson by its actual categories (for example: core idea, essential terms, steps or process, key relationships, examples or applications, and why it matters). Use only categories that fit the lesson. Each section must contain 2-4 informative sentences that explain the idea in your own words, including important details and relationships from the source; do not pad or repeat. Keep lesson-supported sections tagged "document". '
             . 'Add 3-8 essential key_terms, each with a concise term and a 1-3 sentence definition supported by the lesson. If the lesson has no distinct vocabulary, use its important named concepts instead. '
@@ -72,6 +72,21 @@ function studyIdentity(string $value): string
 {
     $value = preg_replace('/\s+/u', ' ', trim($value));
     return function_exists('mb_strtolower') ? mb_strtolower((string)$value, 'UTF-8') : strtolower((string)$value);
+}
+
+function studyContainsPhrase(string $text, string $phrase): bool
+{
+    $phrase = trim($phrase);
+    if ($phrase === '') {
+        return false;
+    }
+
+    return preg_match('/(?<![\p{L}\p{N}_])' . preg_quote($phrase, '/') . '(?![\p{L}\p{N}_])/iu', $text) === 1;
+}
+
+function studyWordCount(string $value): int
+{
+    return preg_match_all('/[\p{L}\p{N}]+/u', $value, $matches) ?: 0;
 }
 
 function studySentenceCount(string $value): int
@@ -155,20 +170,47 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         $cards = [];
         $seen = [];
         foreach ($data['flashcards'] as $card) {
-            if (!is_array($card) || !is_string($card['front'] ?? null) || trim($card['front']) === ''
-                || preg_match('/\?\s*$/u', trim((string)($card['front'] ?? '')))
-                || !is_string($card['back'] ?? null) || trim($card['back']) === ''
-                || studySentenceCount((string)($card['back'] ?? '')) < 1 || studySentenceCount((string)($card['back'] ?? '')) > 3
+            if (!is_array($card)) {
+                $error = 'The flashcard response contains a card with missing or invalid fields.';
+                return null;
+            }
+            $front = is_string($card['front'] ?? null) ? trim($card['front']) : '';
+            $back = is_string($card['back'] ?? null) ? trim($card['back']) : '';
+            $hints = is_array($card['hints'] ?? null) ? array_values($card['hints']) : [];
+            $initialMatch = [];
+            $validHints = count($hints) === 3 && preg_match('/^./us', $back, $initialMatch) === 1;
+            if ($validHints) {
+                foreach ($hints as $hint) {
+                    if (!is_string($hint) || trim($hint) === '' || studyContainsPhrase(trim($hint), $back)) {
+                        $validHints = false;
+                        break;
+                    }
+                }
+            }
+            if ($validHints) {
+                $hints = array_map('trim', $hints);
+                $validHints = $hints[0] === $initialMatch[0]
+                    && studyWordCount($hints[1]) <= 6
+                    && studyWordCount($hints[2]) <= 24
+                    && studyIdentity($hints[0]) !== studyIdentity($hints[1])
+                    && studyIdentity($hints[1]) !== studyIdentity($hints[2])
+                    && studyIdentity($hints[0]) !== studyIdentity($hints[2]);
+            }
+            if ($front === '' || studyWordCount($front) < 6 || str_contains($front, '?')
+                || $back === '' || studyWordCount($back) > 8
+                || preg_match('/[.!?]\s*$/u', $back)
+                || studyContainsPhrase($front, $back)
+                || !$validHints
                 || !$validSource($card['source'] ?? null)) {
                 $error = 'The flashcard response contains a card with missing or invalid fields.';
                 return null;
             }
-            $identity = studyIdentity($card['front']);
+            $identity = studyIdentity($back);
             if (isset($seen[$identity])) {
                 continue;
             }
             $seen[$identity] = true;
-            $cards[] = ['front' => trim($card['front']), 'back' => trim($card['back']), 'source' => $card['source']];
+            $cards[] = ['front' => $front, 'back' => $back, 'hints' => $hints, 'source' => $card['source']];
         }
         if (!$cards || count($cards) > $n) {
             $error = 'The flashcard response has an invalid number of cards.';
@@ -361,6 +403,9 @@ function parseFC(string $text): array
             return [
                 'front' => (string)$card['front'],
                 'back' => (string)$card['back'],
+                'hints' => is_array($card['hints'] ?? null)
+                    ? array_values(array_filter($card['hints'], 'is_string'))
+                    : [],
                 'source' => (string)($card['source'] ?? 'document'),
             ];
         }, $data['flashcards'])));
@@ -372,7 +417,7 @@ function parseFC(string $text): array
     foreach ($blocks as $block) {
         $block = trim($block);
         if ($block !== '' && preg_match('/^(.+?)\n\s*BACK:\s*(.+?)$/si', $block, $match)) {
-            $cards[] = ['front' => trim($match[1]), 'back' => trim($match[2])];
+            $cards[] = ['front' => trim($match[1]), 'back' => trim($match[2]), 'hints' => []];
         }
     }
     return $cards;

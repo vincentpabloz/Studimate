@@ -52,10 +52,9 @@ if(isset($pdo,$_SESSION['user_id'])){
 <div class="app-layout<?= $_isSubjectsPage ? ' subjects-page-layout' : '' ?>">
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
-    <div class="brand-logo" role="img" aria-label="StudiMate">
-      <img class="brand-logo-light" src="<?= htmlspecialchars(($base ?? '') . 'assets/images/studimate-logo-horizontal-light.png') ?>" alt="">
-      <img class="brand-logo-dark" src="<?= htmlspecialchars(($base ?? '') . 'assets/images/studimate-logo-horizontal-dark.png') ?>" alt="">
-    </div>
+    <a class="sidebar-brand" href="<?=$base??''?>student/dashboard.php" aria-label="StudiMate dashboard">
+      <span class="sidebar-brand-studi">Studi</span><span class="sidebar-brand-mate">Mate</span>
+    </a>
     <button type="button" class="sidebar-back-button" id="sidebarBackButton" aria-label="Back to page" title="Back">
       <i class="fas fa-arrow-left" aria-hidden="true"></i>
     </button>
@@ -65,37 +64,32 @@ if(isset($pdo,$_SESSION['user_id'])){
     <div class="nav-item">
       <a href="<?=$base??''?>student/dashboard.php" class="<?=isActive('dashboard.php')?>">
         <i class="fas fa-th-large"></i> Dashboard
-        <?php if(isActive('dashboard.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
+        <?php if(isActive('dashboard.php')==='active'):?><span class="nav-dot nav-dot-dashboard"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
       <a href="<?=$base??''?>student/subjects.php" class="<?=isActive(['subjects.php','lessons.php','study.php'])?>">
         <i class="fas fa-book-open"></i> Subjects
-        <?php if(isActive(['subjects.php','lessons.php','study.php'])==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
       <a href="<?=$base??''?>student/ai_tools.php" class="<?=isActive('ai_tools.php')?>">
         <i class="fas fa-magic"></i> AI Tools
-        <?php if(isActive('ai_tools.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
       <a href="<?=$base??''?>student/schedule.php" class="<?=isActive('schedule.php')?>">
         <i class="fas fa-calendar-alt"></i> Schedule
-        <?php if(isActive('schedule.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
       <a href="<?=$base??''?>student/progress.php" class="<?=isActive(['progress.php','recommendations.php'])?>">
         <i class="fas fa-chart-bar"></i> Analytics
-        <?php if(isActive(['progress.php','recommendations.php'])==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
       <a href="<?=$base??''?>student/profile.php" class="<?=isActive('profile.php')?>">
         <i class="fas fa-user"></i> Profile
-        <?php if(isActive('profile.php')==='active'):?><span class="nav-dot"></span><?php endif;?>
       </a>
     </div>
     <section class="sidebar-subjects" aria-labelledby="sidebarCoursesTitle">
@@ -108,10 +102,11 @@ if(isset($pdo,$_SESSION['user_id'])){
       <div class="sidebar-subject-list">
         <?php if($_sidebarSubjects):?>
           <?php foreach($_sidebarSubjects as $_sidebarSubject):
-            $_sidebarSubjectColor=preg_match('/^#[0-9A-Fa-f]{6}$/',(string)$_sidebarSubject['color'])?(string)$_sidebarSubject['color']:'#7054EB';?>
-          <a class="sidebar-subject-item" href="<?=$base??''?>student/lessons.php?subject_id=<?=(int)$_sidebarSubject['id']?>" title="<?=htmlspecialchars($_sidebarSubject['subject_name'],ENT_QUOTES)?>">
+            $_sidebarSubjectColor=preg_match('/^#[0-9A-Fa-f]{6}$/',(string)$_sidebarSubject['color'])?(string)$_sidebarSubject['color']:'#7054EB';
+            $_sidebarSubjectName=$_sidebarSubject['subject_name']==='PHOTHOSYSNTEHIS'?'Photosynthesis':(string)$_sidebarSubject['subject_name'];?>
+          <a class="sidebar-subject-item" href="<?=$base??''?>student/lessons.php?subject_id=<?=(int)$_sidebarSubject['id']?>" title="<?=htmlspecialchars($_sidebarSubjectName,ENT_QUOTES)?>">
             <span class="sidebar-subject-dot" style="--sidebar-subject-color:<?=$_sidebarSubjectColor?>" aria-hidden="true"></span>
-            <span><?=htmlspecialchars($_sidebarSubject['subject_name'])?></span>
+            <span><?=htmlspecialchars($_sidebarSubjectName)?></span>
           </a>
           <?php endforeach;?>
         <?php else:?>

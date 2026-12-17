@@ -94,13 +94,23 @@ include __DIR__ . '/../includes/sidebar.php';
           </div>
           <div class="form-group">
             <label for="profileMajor">Major / program</label>
-            <input id="profileMajor" type="text" name="major" class="form-control form-control-flat" list="majorProgramSuggestions"
-                   value="<?=htmlspecialchars((string)($u['major']??''),ENT_QUOTES,'UTF-8')?>" maxlength="150" placeholder="Enter your major or program">
-            <datalist id="majorProgramSuggestions">
+            <div class="autocomplete-field" data-autocomplete>
+              <input id="profileMajor" type="text" name="major" class="form-control form-control-flat"
+                     data-autocomplete-input role="combobox" aria-autocomplete="list" aria-expanded="false"
+                     aria-controls="majorProgramSuggestions" aria-haspopup="listbox" autocomplete="off"
+                     value="<?=htmlspecialchars((string)($u['major']??''),ENT_QUOTES,'UTF-8')?>"
+                     maxlength="150" placeholder="Enter your major or program">
+              <button type="button" class="autocomplete-toggle" data-autocomplete-toggle
+                      aria-label="Show major and program suggestions" aria-expanded="false">
+                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+              </button>
+              <div class="autocomplete-options" id="majorProgramSuggestions" role="listbox" hidden>
               <?php foreach(studimateMajorProgramSuggestions() as $program):?>
-              <option value="<?=htmlspecialchars($program,ENT_QUOTES,'UTF-8')?>">
+              <button type="button" class="autocomplete-option" role="option" aria-selected="false" data-autocomplete-option><?=htmlspecialchars($program,ENT_QUOTES,'UTF-8')?></button>
               <?php endforeach;?>
-            </datalist>
+                <div class="autocomplete-empty" data-autocomplete-empty hidden>No matching suggestions</div>
+              </div>
+            </div>
             <small class="text-sm text-muted">Choose a suggestion or type another major or program.</small>
           </div>
         </div>

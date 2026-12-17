@@ -339,11 +339,16 @@ renderModulePageLayout([
       <div id="studyQuizMode" class="study-mode" hidden>
         <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibility…</div>
         <div id="studyQuizQuestion" hidden>
-          <div id="studyQuestionSource" class="badge badge-warning" hidden>Extended</div>
-          <h3 class="study-question" id="studyQuestion"></h3>
+          <div class="study-question-card">
+            <div class="study-question-meta">
+              <span class="study-question-number" id="studyQuestionNumber"></span>
+              <div id="studyQuestionSource" class="badge badge-warning" hidden>Extended</div>
+            </div>
+            <h3 class="study-question" id="studyQuestion"></h3>
+          </div>
           <div class="study-options" id="studyOptions"></div>
           <div class="study-feedback" id="studyFeedback" aria-live="polite"></div>
-          <button type="button" class="btn btn-outline btn-pill btn-sm" data-study-report="quiz">Report wrong</button>
+          <button type="button" class="btn btn-outline btn-pill btn-sm study-report-button" data-study-report="quiz">Report wrong</button>
           <span class="text-sm text-muted" id="studyQuizReportStatus" role="status" aria-live="polite"></span>
         </div>
         <section id="studyQuizResults" class="study-results" aria-live="polite" hidden>
@@ -366,16 +371,24 @@ renderModulePageLayout([
       <div id="studyFlashcardMode" class="study-mode" hidden>
         <div id="studyFlashcardSource" class="badge badge-warning" hidden>Extended</div>
         <?php foreach ($flashcards as $index => $card): ?>
-        <div class="fc-scene study-fc-scene" id="studyFc<?=$index?>" data-source="<?=htmlspecialchars($card['source']??'document', ENT_QUOTES, 'UTF-8')?>" role="button" tabindex="-1" aria-pressed="false" aria-label="Flashcard definition: <?=htmlspecialchars($card['back'], ENT_QUOTES, 'UTF-8')?>. Flip to reveal the term" onclick="window.flipStudyCard(this)">
+        <?php
+          $flashcardPrompt = (string)$card['front'];
+          $flashcardTerm = trim((string)$card['back']);
+        ?>
+        <div class="fc-scene study-fc-scene" id="studyFc<?=$index?>" data-source="<?=htmlspecialchars($card['source']??'document', ENT_QUOTES, 'UTF-8')?>" data-hint-one="<?=htmlspecialchars((string)($card['hints'][0]??''), ENT_QUOTES, 'UTF-8')?>" data-hint-two="<?=htmlspecialchars((string)($card['hints'][1]??''), ENT_QUOTES, 'UTF-8')?>" data-hint-three="<?=htmlspecialchars((string)($card['hints'][2]??''), ENT_QUOTES, 'UTF-8')?>" role="button" tabindex="-1" aria-pressed="false" aria-label="Flashcard clue: <?=htmlspecialchars($flashcardPrompt, ENT_QUOTES, 'UTF-8')?>. Flip to reveal the answer" onclick="window.flipStudyCard(this)">
           <div class="fc-inner">
-            <div class="fc-front"><div class="fc-label">Definition</div><div class="fc-text"><?=htmlspecialchars($card['back'], ENT_QUOTES, 'UTF-8')?></div></div>
-            <div class="fc-back" hidden><div class="fc-label">Term</div><div class="fc-text"><?=htmlspecialchars($card['front'], ENT_QUOTES, 'UTF-8')?></div></div>
+            <div class="fc-front"><div class="fc-text"><?=htmlspecialchars($flashcardPrompt, ENT_QUOTES, 'UTF-8')?></div></div>
+            <div class="fc-back" hidden><div class="fc-text"><?=htmlspecialchars($flashcardTerm, ENT_QUOTES, 'UTF-8')?></div></div>
           </div>
         </div>
         <?php endforeach; ?>
-        <button type="button" class="btn btn-outline btn-pill btn-sm" data-study-report="flashcard">Report wrong</button>
+        <div class="study-hint-controls" id="studyHintControls" hidden>
+          <button type="button" class="btn btn-outline btn-pill btn-sm study-hint-button" id="studyHintButton" disabled>Show hint 1</button>
+          <p class="study-hint-text" id="studyHintText" role="status" aria-live="polite" hidden></p>
+        </div>
+        <button type="button" class="btn btn-outline btn-pill btn-sm study-report-button" data-study-report="flashcard">Report wrong</button>
         <span class="text-sm text-muted" id="studyFlashcardReportStatus" role="status" aria-live="polite"></span>
-        <p class="fc-hint">Click card to flip · Use arrow keys to navigate</p>
+        <p class="fc-hint">Recall the term, use hints if needed, or flip the card to check your answer · Use arrow keys to navigate</p>
       </div>
     </div>
     <footer class="modal-footer study-modal-footer" id="studyModalFooter">

@@ -109,10 +109,11 @@ include __DIR__ . '/../includes/sidebar.php';
         <h3>Scheduled Reviews</h3>
         <span class="badge badge-primary"><?=count($schedules)?></span>
       </div>
-      <div class="card-body" style="padding:12px">
+      <div class="card-body scheduled-reviews-card-body">
         <?php if(empty($schedules)):?>
         <div class="empty-state"><i class="fas fa-calendar-check"></i><h4>No reviews scheduled</h4><p>Take a quiz to generate your schedule.</p></div>
         <?php else:?>
+        <div class="scheduled-reviews-list">
         <?php foreach($schedules as $r):
           $date=new DateTime($r['next_review_date']);
           $diff=(int)(new DateTime('today'))->diff($date)->format('%r%a');
@@ -120,16 +121,16 @@ include __DIR__ . '/../includes/sidebar.php';
           elseif($diff===0){$cls='rb-today';$int='Today';}
           else{$cls='';$int='+'.$r['interval_days'].'d';}
         ?>
-        <div style="display:flex;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--border)">
-          <div style="text-align:center;min-width:38px">
-            <div style="font-size:0.65rem;font-weight:700;color:var(--primary);text-transform:uppercase"><?=$date->format('M')?></div>
-            <div style="font-size:1.1rem;font-weight:800;color:var(--text-dark);line-height:1"><?=$date->format('d')?></div>
+        <div class="scheduled-review-item">
+          <div class="scheduled-review-date">
+            <div class="scheduled-review-month"><?=$date->format('M')?></div>
+            <div class="scheduled-review-day"><?=$date->format('d')?></div>
           </div>
-          <div style="flex:1">
-            <div style="font-size:0.83rem;font-weight:600;color:var(--text-dark)"><?=htmlspecialchars($r['title'])?></div>
-            <div style="font-size:0.72rem;color:var(--text-light)"><?=htmlspecialchars($r['subject_name'])?></div>
+          <div class="scheduled-review-copy">
+            <div class="scheduled-review-title"><?=htmlspecialchars($r['title'])?></div>
+            <div class="scheduled-review-subject"><?=htmlspecialchars($r['subject_name'])?></div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px">
+          <div class="scheduled-review-actions">
             <?php if($diff<0):?>
             <span class="badge badge-danger">Overdue</span>
             <?php elseif($diff===0):?>
@@ -141,6 +142,7 @@ include __DIR__ . '/../includes/sidebar.php';
           </div>
         </div>
         <?php endforeach;?>
+        </div>
         <?php endif;?>
       </div>
     </div>

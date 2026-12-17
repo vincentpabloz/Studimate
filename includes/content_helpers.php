@@ -98,7 +98,7 @@ function mergeStoredStudyContent(array $lessons, string $type): ?string
                 $seen = [];
                 foreach ($structured as $output) {
                     foreach (($output[$field] ?? []) as $item) {
-                        $label = $type === 'quiz' ? ($item['question'] ?? '') : ($item['front'] ?? '');
+                        $label = $type === 'quiz' ? ($item['question'] ?? '') : ($item['back'] ?? '');
                         $identity = function_exists('studyIdentity') ? studyIdentity((string)$label) : strtolower(trim((string)$label));
                         if ($identity !== '' && !isset($seen[$identity])) {
                             $seen[$identity] = true;

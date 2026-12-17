@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../includes/content_reuse_helpers.php';
+require __DIR__ . '/../includes/study_helpers.php';
 
 function expectSame(mixed $expected, mixed $actual, string $message): void
 {
@@ -77,5 +78,34 @@ $combined = mergeStoredStudyContent([
 ], 'quiz');
 expectSame(1, substr_count($combined, 'Q: Shared'), 'Combined quizzes should remove exact duplicates.');
 expectSame(1, substr_count($combined, 'Q: New'), 'Combined quizzes should retain unique questions.');
+
+$combinedFlashcards = mergeStoredStudyContent([
+    ['tool_content' => json_encode([
+        'topic' => 'Plants',
+        'flashcards' => [[
+            'front' => 'A process plants use to make food using sunlight.',
+            'back' => 'Photosynthesis',
+            'hints' => ['P', 'Sunlight', 'Plants make food using light.'],
+        ]],
+    ])],
+    ['tool_content' => json_encode([
+        'topic' => 'Plant cells',
+        'flashcards' => [
+            [
+                'front' => 'The process that changes light energy into chemical energy.',
+                'back' => 'Photosynthesis',
+                'hints' => ['P', 'Light energy', 'Light becomes stored chemical energy.'],
+            ],
+            [
+                'front' => 'The green pigment that captures light in plant cells.',
+                'back' => 'Chlorophyll',
+                'hints' => ['C', 'Green pigment', 'It helps plants capture light.'],
+            ],
+        ],
+    ])],
+], 'flashcard');
+$combinedFlashcardData = json_decode((string)$combinedFlashcards, true);
+expectSame(2, count($combinedFlashcardData['flashcards'] ?? []), 'Combined flashcards should deduplicate by answer term.');
+expectSame(['P', 'Sunlight', 'Plants make food using light.'], $combinedFlashcardData['flashcards'][0]['hints'] ?? null, 'Combined flashcards should retain pre-generated hints.');
 
 echo "Content reuse tests passed.\n";

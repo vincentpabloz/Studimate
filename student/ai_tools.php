@@ -258,7 +258,7 @@ function hasRequestedStudyItemCount(string $type,string $content,int $requested)
 function studyGenerationKey(string $type,int $n,bool $allowExtended,?int $requestedN=null,string $countMode='fixed'):string{
   global $AI_MODEL;
   $settings=[
-    'type'=>$type,'n'=>$n,'requested_n'=>$requestedN??$n,'allow_extended'=>$allowExtended,'model'=>$AI_MODEL,'prompt_version'=>4,
+    'type'=>$type,'n'=>$n,'requested_n'=>$requestedN??$n,'allow_extended'=>$allowExtended,'model'=>$AI_MODEL,'prompt_version'=>$type==='flashcard'?6:4,
   ];
   if($countMode==='auto')$settings['count_mode']='auto';
   return hash('sha256',json_encode($settings,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
@@ -267,7 +267,8 @@ function studyGenerationKey(string $type,int $n,bool $allowExtended,?int $reques
 function studyCacheType(string $type,int $n,bool $allowExtended,string $countMode='fixed'):string{
   global $AI_MODEL;
   $countSuffix=$countMode==='auto'?':countauto':'';
-  return $type.':n'.$n.$countSuffix.':extended'.($allowExtended?'1':'0').':model'.substr(hash('sha256',$AI_MODEL),0,12);
+  $formatSuffix=$type==='flashcard'?':format3':'';
+  return $type.':n'.$n.$countSuffix.$formatSuffix.':extended'.($allowExtended?'1':'0').':model'.substr(hash('sha256',$AI_MODEL),0,12);
 }
 
 function effectiveItemCount(string $text,int $maximum):int{
@@ -1251,15 +1252,36 @@ include __DIR__ . '/../includes/sidebar.php';
       <p class="text-sm text-muted">Add a lesson before requesting study tools.</p>
       <?php else:?>
       <label for="lessonSelect" class="sr-only">Lesson</label>
-      <select id="lessonSelect" class="form-control ai-lesson-select" onchange="window.location.href='ai_tools.php?lesson_id='+encodeURIComponent(this.value)+'&tab=<?=htmlspecialchars($selectedType,ENT_QUOTES)?>'">
-        <?php $currentSubject='';foreach($lessonList as $option):?>
-        <?php if($currentSubject!==$option['subject_name']):?>
-        <?php if($currentSubject!=='')echo '</optgroup>'; $currentSubject=$option['subject_name'];?>
-        <optgroup label="<?=htmlspecialchars($currentSubject)?>">
-        <?php endif;?>
-          <option value="<?=(int)$option['id']?>" <?=(int)$option['id']===$lesson_id?'selected':''?>><?=htmlspecialchars($option['title'])?></option>
-        <?php endforeach;if($currentSubject!=='')echo '</optgroup>';?>
-      </select>
+      <div class="autocomplete-field ai-lesson-picker" data-autocomplete
+           data-autocomplete-navigate="true" data-autocomplete-url="ai_tools.php"
+           data-autocomplete-tab="<?=htmlspecialchars($selectedType,ENT_QUOTES,'UTF-8')?>">
+        <input id="lessonSelect" type="text" class="form-control ai-lesson-select"
+               data-autocomplete-input role="combobox" aria-autocomplete="list"
+               aria-expanded="false" aria-controls="lessonOptions" aria-haspopup="listbox"
+               autocomplete="off" value="<?=htmlspecialchars((string)($lesson['title']??''),ENT_QUOTES,'UTF-8')?>"
+               placeholder="Search lessons">
+        <button type="button" class="autocomplete-toggle" data-autocomplete-toggle
+                aria-label="Show lessons" aria-expanded="false">
+          <i class="fas fa-chevron-down" aria-hidden="true"></i>
+        </button>
+        <div class="autocomplete-options ai-lesson-options" id="lessonOptions" role="listbox" hidden>
+          <?php $currentSubject='';foreach($lessonList as $option):?>
+          <?php if($currentSubject!==$option['subject_name']):?>
+          <?php if($currentSubject!==''):?></div><?php endif;$currentSubject=$option['subject_name'];?>
+          <div class="autocomplete-group" data-autocomplete-group role="group"
+               aria-label="<?=htmlspecialchars($currentSubject,ENT_QUOTES,'UTF-8')?>">
+            <div class="autocomplete-group-label"><?=htmlspecialchars($currentSubject,ENT_QUOTES,'UTF-8')?></div>
+          <?php endif;?>
+            <button type="button" class="autocomplete-option ai-lesson-option" role="option"
+                    aria-selected="<?=(int)$option['id']===$lesson_id?'true':'false'?>"
+                    data-autocomplete-option data-value="<?=(int)$option['id']?>">
+              <?=htmlspecialchars($option['title'],ENT_QUOTES,'UTF-8')?>
+            </button>
+          <?php endforeach;?>
+          </div>
+          <div class="autocomplete-empty" data-autocomplete-empty hidden>No matching lessons</div>
+        </div>
+      </div>
       <?php if($lesson):?>
       <div class="ai-lesson-context">Subject: <?=htmlspecialchars($lesson['subject_name'])?></div>
       <?php endif;?>
