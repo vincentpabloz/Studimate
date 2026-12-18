@@ -1,9 +1,19 @@
-# Studimate Data Flow Diagrams
+# Updated Studimate Data Flow Diagrams
 
-These diagrams show how information moves through the Studimate study system.
-They use simple words so each process and storage area is easy to understand.
+These diagrams describe the current Studimate system, including account management, lesson and document processing, AI reuse and fresh generation, learning progress, reports, reminders, and administrator monitoring.
 
-## Level 0 - The Whole System
+## Manuscript copy/paste DFD prompt
+
+Create a professional Data Flow Diagram set for an academic manuscript about Studimate, a PHP/MySQL web-based study platform. Use standard DFD notation: rounded rectangles or circles for processes, rectangles for external entities, and open-ended rectangles or parallel lines for data stores. Label every flow; do not use UML use-case or database-entity symbols in the DFD.
+
+Create three diagrams:
+1. Level 0/Context DFD: Studimate is one process/system. External entities are Student, Administrator, AI Providers (Gemini, OpenAI-compatible, and Hugging Face), and SMTP Email Service. Show account/profile, subject/lesson/document, generation, learning, report, prompt, study-material, reminder, and delivery-status flows.
+2. Level 1 DFD: show processes 1 to 8 - Manage Accounts; Manage Subjects and Lessons; Extract Document Content; Generate or Reuse Study Materials; Study and Track Progress; Schedule and Remind Reviews; Submit Feedback and Reports; Monitor and Administer. Suggested stores are Users; Subjects; Lessons and Documents; Study Tools and Microlearning; Reuse and Topic Data; Quiz and Learning Progress; Review Schedule; and Feedback and Reports.
+3. Level 2 DFD for AI Generation and Reuse: accept lesson/output-type/count, check saved/cached output and exact or similar lesson content, reuse valid material, call AI only when reusable material is unavailable or Fresh Generate is requested, validate fresh output, save it, provide output to the Student, and log reused/generated analytics.
+
+Before AI generation, show saved/cached and exact/similar-content checks. The system must prefer valid reusable material unless Fresh Generate is requested. Use consistent process numbers, sufficient whitespace, clear left-to-right or top-to-bottom layout, and a legend.
+
+## Level 0 - Context Data Flow Diagram
 
 <!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 ```mermaid
@@ -13,40 +23,26 @@ flowchart TD
         Admin["Administrator"]
     end
 
-    subgraph Studimate["Studimate Study System"]
-        System["Studimate System"]
+    subgraph Studimate["Studimate System"]
+        System["Studimate Study Platform"]
     end
 
-    subgraph Services["Outside Services"]
-        AI["AI Study Service"]
-        Email["Email Service"]
+    subgraph External["External Systems"]
+        AI["AI Providers"]
+        Email["SMTP Email Service"]
     end
 
-    Student -->|"login and profile details"| System
-    Student -->|"subjects, lesson files and answers"| System
-    Student -->|"feedback"| System
-    System -->|"study materials and results"| Student
-    System -->|"reminders and recommendations"| Student
-
-    Admin -->|"account and content actions"| System
+    Student -->|"account, lesson and study requests"| System
+    System -->|"study outputs and progress"| Student
+    Admin -->|"administration and report requests"| System
     System -->|"usage and learning reports"| Admin
-
-    System -->|"lesson content for study materials"| AI
-    AI -->|"summaries, quizzes and learning units"| System
-
+    System -->|"lesson content and prompts"| AI
+    AI -->|"generated study materials"| System
     System -->|"review reminder request"| Email
-    Email -->|"sent reminder status"| System
+    Email -->|"delivery status"| System
 ```
 
-**Main information flow:**
-
-1. Students send their account details, subjects, lesson files, quiz answers and feedback.
-2. The system prepares lessons, study tools and progress reports for students.
-3. Administrators manage users and view system reports.
-4. The AI Study Service helps create summaries, quizzes and small learning sections.
-5. The Email Service sends study reminders.
-
-## Level 1 - Main Activities
+## Level 1 - Major System Processes
 
 <!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 ```mermaid
@@ -56,239 +52,176 @@ flowchart TD
         Admin1["Administrator"]
     end
 
-    subgraph Processes["Main Activities"]
+    subgraph Processes["Main Processes"]
         Accounts["1. Manage Accounts"]
         Lessons["2. Manage Subjects and Lessons"]
-        Tools["3. Create Study Materials"]
-        Progress["4. Track Learning Progress"]
-        Reviews["5. Schedule Reviews"]
-        Reports["6. Manage Feedback and Reports"]
+        Documents["3. Extract Document Content"]
+        Materials["4. Generate or Reuse Materials"]
+        Learning["5. Study and Track Progress"]
+        Reviews["6. Schedule and Remind Reviews"]
+        Reports["7. Submit Feedback and Reports"]
+        AdminReports["8. Monitor and Administer"]
     end
 
-    subgraph Outside["Outside Services"]
-        AI1["AI Study Service"]
-        Email1["Email Service"]
+    subgraph External["External Systems"]
+        AI1["AI Providers"]
+        Email1["SMTP Email Service"]
     end
 
-    subgraph Storage["Saved Information"]
-        Users[("User Accounts")]
+    subgraph Storage["Data Stores"]
+        Users[("Users")]
         Subjects[("Subjects")]
         LessonData[("Lessons and Documents")]
-        Materials[("Study Materials")]
-        QuizData[("Quiz Results")]
-        ProgressData[("Learning Progress")]
+        ReuseData[("Reuse and Topic Data")]
+        StudyData[("Study Tools and Microlearning")]
+        ProgressData[("Quiz and Learning Progress")]
         ReviewData[("Review Schedule")]
-        FeedbackData[("Feedback")]
-        ActivityData[("System Activity")]
+        FeedbackData[("Feedback and Reports")]
     end
 
-    Student1 -->|"login and profile information"| Accounts
+    Student1 -->|"registration, login and profile"| Accounts
     Accounts -->|"account result"| Student1
-    Accounts -->|"save and read accounts"| Users
+    Accounts -->|"read and update"| Users
 
-    Student1 -->|"subject and document details"| Lessons
-    Lessons -->|"saved lessons"| Student1
-    Lessons -->|"save and read subjects"| Subjects
-    Lessons -->|"save and read lesson content"| LessonData
+    Student1 -->|"subjects and lesson data"| Lessons
+    Lessons -->|"saved lesson"| Student1
+    Lessons -->|"read and write"| Subjects
+    Lessons -->|"read and write"| LessonData
 
-    Lessons -->|"lesson text"| Tools
-    Tools -->|"save study materials"| Materials
-    Tools -->|"lesson text request"| AI1
-    AI1 -->|"generated study materials"| Tools
+    Lessons -->|"uploaded file"| Documents
+    Documents -->|"extracted lesson text"| LessonData
+    LessonData -->|"lesson text"| Materials
 
-    Student1 -->|"quiz answers"| Progress
-    Progress -->|"scores and recommendations"| Student1
-    Progress -->|"save quiz results"| QuizData
-    Progress -->|"save learning activity"| ProgressData
-    Progress -->|"save recommendations"| LessonData
+    Student1 -->|"selected type and generate request"| Materials
+    Materials -->|"reuse lookup"| ReuseData
+    ReuseData -->|"matching saved material"| Materials
+    Materials -->|"prompt if no reusable output"| AI1
+    AI1 -->|"fresh study material"| Materials
+    Materials -->|"save or reuse event"| StudyData
+    Materials -->|"reuse analytics"| ReuseData
+    Materials -->|"generated output"| Student1
 
-    Progress -->|"lesson completed"| Reviews
-    Reviews -->|"review dates"| Student1
-    Reviews -->|"save review schedule"| ReviewData
+    Student1 -->|"quiz answers and study activity"| Learning
+    Learning -->|"scores and recommendations"| Student1
+    Learning -->|"read and write"| StudyData
+    Learning -->|"save progress"| ProgressData
+
+    ProgressData -->|"due review data"| Reviews
+    Reviews -->|"review schedule"| ReviewData
     Reviews -->|"reminder request"| Email1
-    Email1 -->|"sent reminder status"| Reviews
+    Email1 -->|"delivery status"| Reviews
+    Reviews -->|"review date"| Student1
 
-    Student1 -->|"feedback"| Reports
-    Reports -->|"save feedback"| FeedbackData
-    Reports -->|"save and read activity"| ActivityData
-    Admin1 -->|"report request"| Reports
-    Reports -->|"learning and usage reports"| Admin1
+    Student1 -->|"feedback and wrong-item reports"| Reports
+    Reports -->|"save reports"| FeedbackData
+    Reports -->|"study item report"| StudyData
+
+    Admin1 -->|"admin request"| AdminReports
+    AdminReports -->|"read"| Users
+    AdminReports -->|"read"| ProgressData
+    AdminReports -->|"read"| ReuseData
+    AdminReports -->|"read"| FeedbackData
+    AdminReports -->|"usage and learning report"| Admin1
 ```
 
-## Level 2 - Account and Lesson Activities
+## Level 2 - AI Generation and Reuse
+
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
+```mermaid
+flowchart TD
+    subgraph Actor["Actor"]
+        Student2["Student"]
+    end
+
+    subgraph Process["Generation and Reuse Process"]
+        Select["Select Lesson and Output"]
+        CheckSaved["Check Saved or Cached Output"]
+        CheckSimilar["Check Similar Lesson Content"]
+        Reuse["Reuse Valid Material"]
+        Fresh["Fresh Generate"]
+        Validate["Validate Generated Output"]
+        Save["Save Output"]
+        Log["Record Generated or Reused Event"]
+    end
+
+    subgraph External["External System"]
+        AI2["AI Providers"]
+    end
+
+    subgraph Storage["Data Stores"]
+        LessonStore[("Lessons and Embeddings")]
+        MaterialStore[("Study Tools and Microlearning")]
+        ReuseStore[("Reuse Log and Sources")]
+    end
+
+    Student2 -->|"lesson, output type and count"| Select
+    Select -->|"lesson identity"| CheckSaved
+    CheckSaved -->|"saved lookup"| MaterialStore
+    MaterialStore -->|"cached or saved output"| CheckSaved
+    CheckSaved -->|"valid output"| Reuse
+    CheckSaved -->|"no valid output"| CheckSimilar
+    CheckSimilar -->|"similarity lookup"| LessonStore
+    LessonStore -->|"match result"| CheckSimilar
+    CheckSimilar -->|"matching reusable output"| Reuse
+    CheckSimilar -->|"no reusable output or fresh requested"| Fresh
+    Fresh -->|"generation prompt"| AI2
+    AI2 -->|"generated output"| Validate
+    Validate -->|"valid output"| Save
+    Save -->|"store output"| MaterialStore
+    Reuse -->|"reuse output"| Student2
+    Save -->|"generated output"| Student2
+    Reuse -->|"reuse event"| Log
+    Save -->|"generated event"| Log
+    Log -->|"analytics record"| ReuseStore
+```
+
+## Level 2 - Learning and Reports
 
 <!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 ```mermaid
 flowchart TD
     subgraph People["People"]
-        Student2["Student"]
-    end
-
-    subgraph AccountTasks["Account Activities"]
-        Register["Check Registration Details"]
-        Login["Verify Login"]
-        Profile["Save Profile"]
-        Reset["Prepare Password Reset"]
-        Change["Change Password"]
-    end
-
-    subgraph LessonTasks["Subject and Lesson Activities"]
-        AddSubject["Add Subject"]
-        Upload["Upload Document"]
-        ReadText["Read Document Text"]
-        SaveLesson["Save Lesson"]
-        Organize["Organize Lesson Sections"]
-    end
-
-    subgraph AccountStorage["Account Storage"]
-        UserAccounts[("User Accounts")]
-        PasswordReset[("Password Reset Records")]
-    end
-
-    subgraph LessonStorage["Lesson Storage"]
-        SubjectData[("Subjects")]
-        DocumentData[("Uploaded Documents")]
-        LessonData2[("Lesson Text")]
-    end
-
-    Student2 -->|"name, email and password"| Register
-    Register -->|"new account details"| UserAccounts
-    UserAccounts -->|"account information"| Login
-    Student2 -->|"email and password"| Login
-    Login -->|"login result"| Student2
-
-    Student2 -->|"profile details"| Profile
-    Profile -->|"save profile"| UserAccounts
-
-    Student2 -->|"forgot password request"| Reset
-    Reset -->|"reset request"| PasswordReset
-    Student2 -->|"new password"| Change
-    Change -->|"updated password"| UserAccounts
-
-    Student2 -->|"subject name"| AddSubject
-    AddSubject -->|"subject details"| SubjectData
-
-    Student2 -->|"lesson document"| Upload
-    Upload -->|"document information"| DocumentData
-    DocumentData -->|"document text"| ReadText
-    ReadText -->|"lesson text"| SaveLesson
-    SaveLesson -->|"saved lesson"| LessonData2
-    LessonData2 -->|"lesson text"| Organize
-    Organize -->|"organized sections"| Student2
-```
-
-## Level 2 - Study and Progress Activities
-
-<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
-```mermaid
-flowchart TD
-    subgraph StudyPeople["People and Services"]
         Student3["Student"]
-        AI2["AI Study Service"]
+        Admin3["Administrator"]
     end
 
-    subgraph StudyTasks["Study Material Activities"]
-        ChooseLesson["Choose Lesson"]
-        RequestTools["Request Study Materials"]
-        MakeTools["Prepare Generated Materials"]
-        SaveTools["Save Study Materials"]
+    subgraph Processes["Study and Report Processes"]
+        Study["Open Study Materials"]
+        Quiz["Take Quiz"]
+        Micro["Check Microlearning"]
+        ReportWrong["Report Wrong Item"]
+        Feedback["Submit Feedback"]
+        Progress["Update Progress"]
+        Dashboard["Prepare Admin Dashboard"]
     end
 
-    subgraph ProgressTasks["Progress Activities"]
-        AnswerQuiz["Submit Quiz Answers"]
-        CheckAnswers["Check Answers"]
-        Calculate["Calculate Score"]
-        SaveResult["Save Quiz Result"]
-        UpdateProgress["Update Daily Progress"]
-        Recommend["Suggest Next Lesson"]
+    subgraph Storage["Data Stores"]
+        StudyStore[("Study Tools")]
+        QuizStore[("Quiz Results")]
+        MicroStore[("Microlearning Progress")]
+        FeedbackStore[("Feedback and Item Reports")]
+        ActivityStore[("Activity and Analytics")]
     end
 
-    subgraph StudyStorage["Saved Information"]
-        LessonData3[("Lesson Text")]
-        ToolData[("Summaries, Quizzes and Flashcards")]
-        QuizResult[("Quiz Results")]
-        DailyProgress[("Learning Progress")]
-        Suggestions[("Recommendations")]
-    end
-
-    Student3 -->|"selected lesson"| ChooseLesson
-    ChooseLesson -->|"lesson text"| RequestTools
-    RequestTools -->|"lesson content"| AI2
-    AI2 -->|"generated materials"| MakeTools
-    MakeTools -->|"study materials"| SaveTools
-    SaveTools -->|"saved materials"| ToolData
-    ToolData -->|"study materials"| Student3
-    LessonData3 -->|"lesson content"| RequestTools
-
-    Student3 -->|"quiz answers"| AnswerQuiz
-    AnswerQuiz -->|"answers"| CheckAnswers
-    CheckAnswers -->|"correct and incorrect answers"| Calculate
-    Calculate -->|"quiz score"| SaveResult
-    SaveResult -->|"quiz record"| QuizResult
-    Calculate -->|"completed activity"| UpdateProgress
-    UpdateProgress -->|"daily progress"| DailyProgress
-    UpdateProgress -->|"progress details"| Recommend
-    Recommend -->|"next lesson"| Suggestions
-    Suggestions -->|"lesson recommendation"| Student3
-```
-
-## Level 2 - Reminder and Report Activities
-
-<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
-```mermaid
-flowchart TD
-    subgraph ReminderPeople["People and Services"]
-        Student4["Student"]
-        Admin2["Administrator"]
-        Email2["Email Service"]
-    end
-
-    subgraph ReminderTasks["Reminder Activities"]
-        CheckReview["Check Due Reviews"]
-        SetDate["Set Next Review Date"]
-        SaveReview["Save Review Schedule"]
-        SendReminder["Send Reminder Request"]
-        RecordSent["Record Sent Reminder"]
-    end
-
-    subgraph ReportTasks["Feedback and Report Activities"]
-        SubmitFeedback["Submit Feedback"]
-        SaveFeedback["Save Feedback"]
-        CollectData["Collect Activity Data"]
-        PrepareReport["Prepare Reports"]
-        ShowReport["Show Report"]
-    end
-
-    subgraph ReminderStorage["Reminder Storage"]
-        Schedule[("Review Schedule")]
-        Results[("Quiz Results")]
-    end
-
-    subgraph ReportStorage["Report Storage"]
-        Feedback[("Feedback")]
-        Activity[("System Activity")]
-        UsersData[("User Accounts")]
-    end
-
-    Results -->|"past quiz scores"| CheckReview
-    CheckReview -->|"lesson due for review"| SetDate
-    SetDate -->|"next review date"| SaveReview
-    SaveReview -->|"saved schedule"| Schedule
-    Schedule -->|"due students"| SendReminder
-    SendReminder -->|"reminder details"| Email2
-    Email2 -->|"sent status"| RecordSent
-    RecordSent -->|"reminder record"| Schedule
-    Schedule -->|"review date"| Student4
-
-    Student4 -->|"feedback or complaint"| SubmitFeedback
-    SubmitFeedback -->|"feedback details"| SaveFeedback
-    SaveFeedback -->|"saved feedback"| Feedback
-
-    Activity -->|"usage information"| CollectData
-    Results -->|"quiz information"| CollectData
-    UsersData -->|"account information"| CollectData
-    CollectData -->|"report information"| PrepareReport
-    PrepareReport -->|"learning and usage report"| ShowReport
-    Admin2 -->|"report request"| ShowReport
-    ShowReport -->|"report"| Admin2
+    Student3 -->|"open request"| Study
+    Study -->|"read output"| StudyStore
+    Study -->|"study material"| Student3
+    Student3 -->|"quiz answers"| Quiz
+    Quiz -->|"save score"| QuizStore
+    Quiz -->|"update activity"| ActivityStore
+    Student3 -->|"unit answers"| Micro
+    Micro -->|"save progress"| MicroStore
+    Student3 -->|"wrong item details"| ReportWrong
+    ReportWrong -->|"save report"| FeedbackStore
+    Student3 -->|"feedback"| Feedback
+    Feedback -->|"save feedback"| FeedbackStore
+    Quiz -->|"completed lesson"| Progress
+    Micro -->|"completed units"| Progress
+    Progress -->|"save progress"| ActivityStore
+    Admin3 -->|"dashboard request"| Dashboard
+    Dashboard -->|"read"| QuizStore
+    Dashboard -->|"read"| MicroStore
+    Dashboard -->|"read"| FeedbackStore
+    Dashboard -->|"read"| ActivityStore
+    Dashboard -->|"usage and learning report"| Admin3
 ```
