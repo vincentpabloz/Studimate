@@ -37,12 +37,12 @@ function buildPrompt(string $type, string $lessonText, int $n, bool $allowExtend
         $user = "Create up to $n definition-to-term flashcards, using one concept per card. The front must be a clear, complete, descriptive definition, explanation, characteristic, or function that identifies the concept. Do not write a generic question such as 'What is...?', and do not reveal or include the answer term in the front. The back must contain only the matching correct term, concept, or name, with no explanation. Generate all three progressive hints as part of this same response, not later. Hint 1 must be exactly the first letter of the back term. Hint 2 must be an important keyword or clue. Hint 3 must be a short, simpler explanation that helps recall the term. None of the hints may state or include the full answer term. Do not create multiple-choice questions. Use accurate information from the supplied lesson material. JSON shape: "
             . '{"topic":"...","flashcards":[{"front":"Definition without the answer term","back":"Matching term only","hints":["P","Important clue","Short, simpler explanation"],"source":"document"}]}.';
     } else {
-        $user = 'Create an informative study guide, not a short abstract. Write a 2-4 sentence overview, then 3-7 clearly named sections that organize the lesson by its actual categories (for example: core idea, essential terms, steps or process, key relationships, examples or applications, and why it matters). Use only categories that fit the lesson. Each section must contain 2-4 informative sentences that explain the idea in your own words, including important details and relationships from the source; do not pad or repeat. Keep lesson-supported sections tagged "document". '
-            . 'Add 3-8 essential key_terms, each with a concise term and a 1-3 sentence definition supported by the lesson. If the lesson has no distinct vocabulary, use its important named concepts instead. '
+        $user = 'Create an informative, well-organized study guide, not a short abstract or an aggressive compression. Preserve the lesson’s important ideas, details, relationships, examples, processes, formulas, and qualifications. Do not omit useful material simply to make the summary shorter. If the supplied lesson is already concise or shortened, organize and clarify the available information instead of inventing or padding it. Write a 2-5 sentence overview, then 2-7 clearly named sections that organize the lesson by its actual categories (for example: core idea, essential terms, steps or process, key relationships, examples or applications, and why it matters). Use only categories that fit the lesson. Each section must contain 2-6 informative sentences that explain the idea in your own words and retain important source details; do not pad or repeat. Keep lesson-supported sections tagged "document". '
+            . 'Add 2-8 essential key_terms, each with a concise term and a 1-4 sentence definition supported by the lesson. If the lesson has no distinct vocabulary, use its important named concepts instead. '
             . ($allowExtended
                 ? 'When you can add well-established same-topic background without exceeding the 30% extended-item limit, add 2-4 points to a separate related_background array, each tagged "extended"; otherwise use an empty array. '
                 : 'Set related_background to an empty array and use only lesson-supported information. ')
-            . 'Finish with 4-6 specific "Remember this" takeaways. Keep all examples, formulas, and process steps accurate to the lesson; do not invent missing details. JSON shape: '
+            . 'Finish with 3-8 specific "Remember this" takeaways that reflect the lesson’s main ideas and important details. Keep all examples, formulas, and process steps accurate to the lesson; do not invent missing details. JSON shape: '
             . '{"topic":"...","overview":"...","sections":[{"heading":"...","content":"...","source":"document"}],"key_terms":[{"term":"...","definition":"...","source":"document"}],"related_background":[{"point":"...","source":"extended"}],"takeaways":["..."]}.';
     }
 
@@ -225,11 +225,11 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         }
         $data = ['topic' => trim($data['topic']), 'flashcards' => $cards];
     } elseif ($type === 'explanation') {
-        if (!is_string($data['overview'] ?? null) || studySentenceCount($data['overview']) < 2 || studySentenceCount($data['overview']) > 4
-            || !isset($data['sections']) || !is_array($data['sections']) || count($data['sections']) < 3 || count($data['sections']) > 7
-            || !isset($data['key_terms']) || !is_array($data['key_terms']) || count($data['key_terms']) < 3 || count($data['key_terms']) > 8
+        if (!is_string($data['overview'] ?? null) || studySentenceCount($data['overview']) < 2 || studySentenceCount($data['overview']) > 5
+            || !isset($data['sections']) || !is_array($data['sections']) || count($data['sections']) < 2 || count($data['sections']) > 7
+            || !isset($data['key_terms']) || !is_array($data['key_terms']) || count($data['key_terms']) < 2 || count($data['key_terms']) > 8
             || !isset($data['related_background']) || !is_array($data['related_background'])
-            || !isset($data['takeaways']) || !is_array($data['takeaways']) || count($data['takeaways']) < 4 || count($data['takeaways']) > 6) {
+            || !isset($data['takeaways']) || !is_array($data['takeaways']) || count($data['takeaways']) < 3 || count($data['takeaways']) > 8) {
             $error = 'The summary response is missing its overview, organized sections, key terms, or takeaways.';
             return null;
         }
@@ -246,7 +246,7 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         foreach ($data['sections'] as $section) {
             if (!is_array($section) || !is_string($section['heading'] ?? null) || trim($section['heading']) === ''
                 || !is_string($section['content'] ?? null) || trim($section['content']) === ''
-                || studySentenceCount($section['content']) < 2 || studySentenceCount($section['content']) > 4
+                || studySentenceCount($section['content']) < 2 || studySentenceCount($section['content']) > 6
                 || !$validSource($section['source'] ?? null)) {
                 $error = 'The summary contains a section with missing or invalid fields.';
                 return null;
@@ -262,7 +262,7 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         foreach ($data['key_terms'] as $keyTerm) {
             if (!is_array($keyTerm) || !is_string($keyTerm['term'] ?? null) || trim($keyTerm['term']) === ''
                 || !is_string($keyTerm['definition'] ?? null) || trim($keyTerm['definition']) === ''
-                || studySentenceCount($keyTerm['definition']) < 1 || studySentenceCount($keyTerm['definition']) > 3
+                || studySentenceCount($keyTerm['definition']) < 1 || studySentenceCount($keyTerm['definition']) > 4
                 || !$validSource($keyTerm['source'] ?? null)) {
                 $error = 'The summary contains a key term with missing or invalid fields.';
                 return null;
@@ -277,8 +277,8 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
                 ];
             }
         }
-        if (count($keyTerms) < 3) {
-            $error = 'The summary has fewer than three distinct key terms.';
+        if (count($keyTerms) < 2) {
+            $error = 'The summary has fewer than two distinct key terms.';
             return null;
         }
         $background = [];
@@ -308,8 +308,8 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
                 $takeaways[] = trim($takeaway);
             }
         }
-        if (count($takeaways) < 4) {
-            $error = 'The summary has fewer than four distinct takeaways.';
+        if (count($takeaways) < 3) {
+            $error = 'The summary has fewer than three distinct takeaways.';
             return null;
         }
         $items = array_merge($sections, $keyTerms, $background);

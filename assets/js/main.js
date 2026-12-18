@@ -182,7 +182,8 @@ function openStudyMode(mode){
   document.getElementById('studyQuizMode').hidden=mode!=='quiz';
   document.getElementById('studyFlashcardMode').hidden=mode!=='flashcard';
   document.getElementById('studyModalFooter').hidden=false;
-  document.getElementById('studyModalTitle').textContent=mode==='quiz'?'Quiz':'Flashcards';
+  document.getElementById('studyModalTitle').textContent=document.getElementById('studyModalSubtitle').dataset.lessonTitle||document.getElementById('studyModalTitle').textContent;
+  document.getElementById('studyModalSubtitle').textContent=mode==='quiz'?'Quiz':'Flashcards';
   if(mode==='flashcard'){
     showStudyCard(0);
   }else{

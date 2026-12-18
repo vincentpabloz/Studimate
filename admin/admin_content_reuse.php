@@ -28,10 +28,7 @@ $filters = [
     'tool_type' => in_array($readString('tool_type'), $toolTypes, true) ? $readString('tool_type') : '',
     'match_type' => in_array($readString('match_type'), $matchTypes, true) ? $readString('match_type') : '',
 ];
-$readPage = static function (string $key): int {
-    $value = filter_var($_GET[$key] ?? 1, FILTER_VALIDATE_INT);
-    return max(1, $value === false ? 1 : (int)$value);
-};
+$readPage = static fn(string $key): int => adminAnalyticsPage($_GET[$key] ?? 1);
 $report = adminReuseReport($pdo, $filters, $readPage('topic_page'), $readPage('mixed_page'));
 $topicPagination = $report['topic_pagination'];
 $mixedPagination = $report['mixed_pagination'];

@@ -2,8 +2,10 @@
 require __DIR__ . '/../includes/study_helpers.php';
 
 [$systemPrompt, $summaryPrompt] = buildPrompt('explanation', 'Photosynthesis uses sunlight, water, and carbon dioxide.', 0, false);
-if (!str_contains($summaryPrompt, 'Create an informative study guide')
-    || !str_contains($summaryPrompt, '3-7 clearly named sections')
+if (!str_contains($summaryPrompt, 'Create an informative, well-organized study guide')
+    || !str_contains($summaryPrompt, '2-7 clearly named sections')
+    || !str_contains($summaryPrompt, 'Preserve the lesson')
+    || !str_contains($summaryPrompt, 'Do not omit useful material')
     || !str_contains($summaryPrompt, '"key_terms"')
     || !str_contains($systemPrompt, 'If extended knowledge is disabled')) {
     throw new RuntimeException('Summary generation should request detailed, categorized lesson content.');

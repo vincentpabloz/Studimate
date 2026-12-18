@@ -15,6 +15,20 @@ function adminAnalyticsValidDate(string $value): ?string
     return $value;
 }
 
+function adminAnalyticsPage(string|int|null $value): int
+{
+    $page = filter_var($value, FILTER_VALIDATE_INT);
+    return max(1, $page === false ? 1 : (int)$page);
+}
+
+function adminAnalyticsClampedPage(int $requestedPage, int $total, int $perPage): int
+{
+    $requestedPage = max(1, $requestedPage);
+    $perPage = max(1, $perPage);
+    $pages = max(1, (int)ceil(max(0, $total) / $perPage));
+    return min($requestedPage, $pages);
+}
+
 function adminAnalyticsDateConditions(string $alias, ?string $from, ?string $to): array
 {
     $conditions = [];
@@ -111,7 +125,7 @@ function adminReuseReport(PDO $pdo, array $filters, int $topicPage = 1, int $mix
     $neverQuery->execute($neverQueryParams);
     $neverReused = (int)$neverQuery->fetchColumn();
 
-    $offset = (max(1, $topicPage) - 1) * $perPage;
+    $offset = 0;
     if ($toolType === 'mixed') {
         $topicCountSql = "SELECT COUNT(*) FROM (
             SELECT rs.topic_group_id
@@ -154,6 +168,9 @@ function adminReuseReport(PDO $pdo, array $filters, int $topicPage = 1, int $mix
     $topicCountQuery = $pdo->prepare($topicCountSql);
     $topicCountQuery->execute($toolType === 'mixed' ? $mixedParams : $params);
     $topicCount = (int)$topicCountQuery->fetchColumn();
+    $topicPage = adminAnalyticsClampedPage($topicPage, $topicCount, $perPage);
+    $offset = ($topicPage - 1) * $perPage;
+    $topicRowsSql = preg_replace('/ LIMIT \d+,\d+\s*$/', ' LIMIT ' . $offset . ',' . $perPage, $topicRowsSql) ?? $topicRowsSql;
     $topicRowsQuery = $pdo->prepare($topicRowsSql);
     $topicRowsQuery->execute($toolType === 'mixed' ? $mixedParams : $params);
     $topics = $topicRowsQuery->fetchAll();
@@ -176,8 +193,9 @@ function adminReuseReport(PDO $pdo, array $filters, int $topicPage = 1, int $mix
             JOIN content_reuse_sources rs ON rs.reuse_log_id=l.id $mixedWhere");
         $mixedCountQuery->execute($mixedParams);
         $mixedCount = (int)$mixedCountQuery->fetchColumn();
-        $mixedOffset = (max(1, $mixedPage) - 1) * $perPage;
-        $mixedQuery = $pdo->prepare("
+        $mixedPage = adminAnalyticsClampedPage($mixedPage, $mixedCount, $perPage);
+        $mixedOffset = ($mixedPage - 1) * $perPage;
+        $mixedQuerySql = "
             SELECT l.id AS reuse_log_id,l.created_at,l.`event`,l.reusing_user_id,
                 g.title AS topic_title,rs.source_status,rs.share_percent,rs.similarity
             FROM content_reuse_log l
@@ -186,9 +204,12 @@ function adminReuseReport(PDO $pdo, array $filters, int $topicPage = 1, int $mix
             $mixedWhere
             ORDER BY l.created_at DESC,l.id DESC,rs.id ASC
             LIMIT $mixedOffset,$perPage
-        ");
+        ";
+        $mixedQuery = $pdo->prepare($mixedQuerySql);
         $mixedQuery->execute($mixedParams);
         $mixedRows = $mixedQuery->fetchAll();
+    } else {
+        $mixedPage = adminAnalyticsClampedPage($mixedPage, 0, $perPage);
     }
 
     if ($toolType === 'mixed') {
@@ -211,9 +232,9 @@ function adminReuseReport(PDO $pdo, array $filters, int $topicPage = 1, int $mix
     return [
         'stats' => $summary + ['never_reused' => $neverReused],
         'topics' => $topics,
-        'topic_pagination' => ['page' => max(1, $topicPage), 'pages' => max(1, (int)ceil($topicCount / $perPage)), 'total' => $topicCount],
+        'topic_pagination' => ['page' => $topicPage, 'pages' => max(1, (int)ceil($topicCount / $perPage)), 'total' => $topicCount],
         'mixed' => $mixedRows,
-        'mixed_pagination' => ['page' => max(1, $mixedPage), 'pages' => max(1, (int)ceil($mixedCount / $perPage)), 'total' => $mixedCount],
+        'mixed_pagination' => ['page' => $mixedPage, 'pages' => max(1, (int)ceil($mixedCount / $perPage)), 'total' => $mixedCount],
         'chart' => [
             'labels' => array_map(static fn($row) => (string)$row['day'], $chartRows),
             'generated' => array_map('intval', array_column($chartRows, 'generated')),

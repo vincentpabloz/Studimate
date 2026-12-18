@@ -215,8 +215,8 @@ include __DIR__ . '/../includes/sidebar.php';
       <section class="modal-box study-modal micro-modal" role="dialog" aria-modal="true" aria-labelledby="microModalTitle" aria-describedby="microModalSubtitle" tabindex="-1">
         <header class="modal-header study-modal-header">
           <div class="study-heading">
-            <h2 id="microModalTitle">Microlearning</h2>
-            <p id="microModalSubtitle"><?=htmlspecialchars($lesson['title'],ENT_QUOTES,'UTF-8')?></p>
+            <h2 id="microModalTitle"><?=htmlspecialchars($lesson['title'],ENT_QUOTES,'UTF-8')?></h2>
+            <p id="microModalSubtitle">Microlearning</p>
           </div>
           <div class="study-header-actions">
             <span class="study-progress-pill" id="mModalCount"></span>
@@ -324,8 +324,8 @@ renderModulePageLayout([
   <section class="modal-box study-modal" role="dialog" aria-modal="true" aria-labelledby="studyModalTitle" aria-describedby="studyModalSubtitle" tabindex="-1">
     <header class="modal-header study-modal-header">
       <div class="study-heading">
-        <h2 id="studyModalTitle"></h2>
-        <p id="studyModalSubtitle"><?=htmlspecialchars($lesson['title'], ENT_QUOTES, 'UTF-8')?></p>
+        <h2 id="studyModalTitle"><?=htmlspecialchars($lesson['title'], ENT_QUOTES, 'UTF-8')?></h2>
+        <p id="studyModalSubtitle" data-lesson-title="<?=htmlspecialchars($lesson['title'], ENT_QUOTES, 'UTF-8')?>"></p>
       </div>
       <div class="study-header-actions">
         <span class="study-progress-pill" id="studyProgressPill"></span>

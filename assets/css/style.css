@@ -1434,7 +1434,12 @@ select.form-control{cursor:pointer}
 .study-fc-scene .fc-label{color:var(--text-light);opacity:1}
 .study-fc-scene .fc-front .fc-label{color:var(--primary)}
 .study-fc-scene .fc-back .fc-label{color:#15803D}
-.study-fc-scene .fc-text{max-width:100%;overflow-wrap:anywhere}
+.study-fc-scene .fc-text{
+  max-width:100%;
+  overflow-wrap:anywhere;
+  font-size:clamp(1.18rem,2.2vw,1.55rem);
+  line-height:1.45;
+}
 .study-hint-controls{display:grid;justify-items:center;gap:8px;width:min(100%,620px);margin:0 auto 12px}
 .study-hint-controls[hidden],.study-hint-button[hidden],.study-hint-text[hidden]{display:none!important}
 .study-hint-button{width:auto;min-width:132px}

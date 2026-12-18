@@ -1290,7 +1290,8 @@ include __DIR__ . '/../includes/sidebar.php';
   </div>
 <?php $aiLessonPicker=ob_get_clean();ob_start();?>
   <?php if($lessonList):?>
-  <form method="POST" id="aiGenerationForm" class="ai-generation-form">
+  <?php $aiExistingTypes=array_values(array_intersect(array_keys($outputResults),$outputTypes));?>
+  <form method="POST" id="aiGenerationForm" class="ai-generation-form" data-ai-existing-types="<?=htmlspecialchars(json_encode($aiExistingTypes,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT),ENT_QUOTES,'UTF-8')?>">
         <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
         <input type="hidden" name="lesson_id" value="<?=$lesson_id?>">
         <?php if($autoGenerateFromLesson):?><input type="hidden" name="auto_save_outputs" value="1"><?php endif;?>
@@ -1303,7 +1304,7 @@ include __DIR__ . '/../includes/sidebar.php';
             <p class="text-sm text-muted" id="aiOutputHint" style="margin:0">Select one or more study outputs to generate.</p>
             <div class="output-picker ai-output-picker" role="group" aria-label="Study outputs" aria-describedby="aiOutputHint">
               <?php foreach([
-                'explanation'=>['Summary','fa-align-left','Key ideas of the lesson in a short read.'],
+                'explanation'=>['Summary','fa-align-left','An organized, informative overview of the lesson.'],
                 'microlearning'=>['Microlearning','fa-bolt','Create short interactive units for this lesson.'],
                 'quiz'=>['Quiz','fa-question-circle','Choose how many questions to generate.'],
                 'flashcard'=>['Flashcards','fa-clone','Choose how many cards to generate.'],
@@ -1332,7 +1333,6 @@ include __DIR__ . '/../includes/sidebar.php';
             <strong data-ai-output-summary><?=htmlspecialchars(implode(', ',$selectedOutputLabels)?:'None selected')?></strong>
           </div>
           <?php if($selectedLessons):?>
-          <label class="text-sm ai-fresh-label"><input type="checkbox" name="force_regenerate" value="1"> Generate a fresh version</label>
           <button type="submit" class="btn btn-primary ai-generate-button"><i class="fas fa-play" aria-hidden="true"></i> Generate</button>
           <div class="text-sm text-muted" data-ai-progress role="status" aria-live="polite" hidden style="margin-top:10px"></div>
           <?php endif;?>
@@ -1340,6 +1340,16 @@ include __DIR__ . '/../includes/sidebar.php';
       </aside>
     </div>
   </form>
+  <div class="modal-overlay" id="aiRegenerateModal" aria-hidden="true">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="aiRegenerateTitle" aria-describedby="aiRegenerateDescription">
+      <h3 id="aiRegenerateTitle">Nakapag-generate ka na</h3>
+      <p id="aiRegenerateDescription" class="text-sm text-muted">Nakapag-generate ka na ng <strong data-ai-regenerate-types></strong> para sa lesson na ito. Gusto mo bang kanselahin o gumawa ng fresh version?</p>
+      <div class="flex items-center justify-end gap-2" style="margin-top:18px">
+        <button type="button" class="btn btn-outline btn-pill" id="cancelAIRegenerate">Cancel</button>
+        <button type="button" class="btn btn-primary btn-pill" id="confirmAIRegenerate">Fresh Generate</button>
+      </div>
+    </div>
+  </div>
   <?php else:?>
   <?=$aiLessonPicker?>
   <?php endif;?>
@@ -1442,7 +1452,7 @@ renderModulePageLayout([
 ?>
 
 <?php
-$extraJs='document.querySelectorAll(".ai-output-option input").forEach(function(input){input.addEventListener("change",function(){var selected=Array.from(document.querySelectorAll(".ai-output-option input:checked")).map(function(item){return item.parentElement.querySelector(".ai-output-title").textContent.trim();});var outputSummary=document.querySelector("[data-ai-output-summary]");if(outputSummary)outputSummary.textContent=selected.join(", ")||"None selected";});});(function(){var form=document.getElementById("aiGenerationForm");if(!form)return;form.addEventListener("submit",async function(event){event.preventDefault();var button=form.querySelector("button[type=submit]");var status=form.querySelector("[data-ai-progress]");var stages=["Reading your lesson...","Writing study materials...","Checking answers...","Finishing up..."];var index=0;if(status){status.hidden=false;status.textContent=stages[index];}if(button)button.disabled=true;var timer=setInterval(function(){index=(index+1)%stages.length;if(status)status.textContent=stages[index];},3500);try{var response=await fetch(form.action||window.location.href,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}});var html=await response.text();if(!response.ok)throw new Error("Generation request failed ("+response.status+").");clearInterval(timer);document.open();document.write(html);document.close();}catch(error){clearInterval(timer);if(button)button.disabled=false;if(status)status.textContent=error.message||"Generation failed. Please try again.";}});})();';
+$extraJs='document.querySelectorAll(".ai-output-option input").forEach(function(input){input.addEventListener("change",function(){var selected=Array.from(document.querySelectorAll(".ai-output-option input:checked")).map(function(item){return item.parentElement.querySelector(".ai-output-title").textContent.trim();});var outputSummary=document.querySelector("[data-ai-output-summary]");if(outputSummary)outputSummary.textContent=selected.join(", ")||"None selected";});});(function(){var form=document.getElementById("aiGenerationForm");if(!form)return;var modal=document.getElementById("aiRegenerateModal");var cancel=document.getElementById("cancelAIRegenerate");var confirm=document.getElementById("confirmAIRegenerate");var checkedTypes=function(){return Array.from(form.querySelectorAll(".ai-output-option input:checked")).map(function(input){return input.value;});};var labels={explanation:"Summary",microlearning:"Microlearning",quiz:"Quiz",flashcard:"Flashcards"};var removeForce=function(){form.querySelectorAll("input[name=force_regenerate]").forEach(function(input){input.remove();});};if(cancel)cancel.addEventListener("click",function(){removeForce();form._aiConfirmed=false;if(modal){closeModal(modal.id);modal.setAttribute("aria-hidden","true");}});if(modal)modal.addEventListener("click",function(event){if(event.target===modal){removeForce();form._aiConfirmed=false;closeModal(modal.id);modal.setAttribute("aria-hidden","true");}});if(confirm)confirm.addEventListener("click",function(){var force=document.createElement("input");force.type="hidden";force.name="force_regenerate";force.value="1";form.appendChild(force);form._aiConfirmed=true;if(modal){closeModal(modal.id);modal.setAttribute("aria-hidden","true");}form.requestSubmit();});form.addEventListener("submit",async function(event){event.preventDefault();if(!form._aiConfirmed&&!form.querySelector("input[name=auto_save_outputs]")){var existing=[];try{existing=JSON.parse(form.dataset.aiExistingTypes||"[]");}catch(error){existing=[];}var overlap=checkedTypes().filter(function(type){return existing.indexOf(type)!==-1;});if(overlap.length&&modal){var target=modal.querySelector("[data-ai-regenerate-types]");if(target)target.textContent=overlap.map(function(type){return labels[type]||type;}).join(", ");openModal(modal.id);modal.setAttribute("aria-hidden","false");return;}}form._aiConfirmed=false;var button=form.querySelector("button[type=submit]");var status=form.querySelector("[data-ai-progress]");var stages=["Reading your lesson...","Writing study materials...","Checking answers...","Finishing up..."];var index=0;if(status){status.hidden=false;status.textContent=stages[index];}if(button)button.disabled=true;var timer=setInterval(function(){index=(index+1)%stages.length;if(status)status.textContent=stages[index];},3500);try{var response=await fetch(form.action||window.location.href,{method:"POST",body:new FormData(form),credentials:"same-origin",headers:{"X-Requested-With":"XMLHttpRequest"}});var html=await response.text();if(!response.ok)throw new Error("Generation request failed ("+response.status+").");clearInterval(timer);document.open();document.write(html);document.close();}catch(error){clearInterval(timer);removeForce();if(button)button.disabled=false;if(status)status.textContent=error.message||"Generation failed. Please try again.";}});})();';
 if($autoGenerateFromLesson)$extraJs.='var generationForm=document.getElementById("aiGenerationForm");if(generationForm)generationForm.requestSubmit();';
 if($autoSaveGeneratedOutputs&&!$outputErrors){
   if($pendingSaveTypes)$extraJs.='var saveForm=document.getElementById("pendingStudyOutputSaveForm");if(saveForm)saveForm.requestSubmit();';
