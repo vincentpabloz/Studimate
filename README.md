@@ -49,6 +49,38 @@ See [docs/README.md](docs/README.md) for the documentation index.
    application routes; do not remove its access-denial rules.
 7. Open `http://localhost/studimate-main/` in your browser.
 
+## Database migration and backup
+
+Before upgrading an existing database, create a backup:
+
+```powershell
+C:\xampp\php\php.exe database\backup_database.php
+```
+
+The backup is written to `backups/`. Set `MYSQLDUMP_BINARY` if `mysqldump` is outside the
+default XAMPP locations.
+
+Preview recommended upgrades without changing the database:
+
+```powershell
+C:\xampp\php\php.exe database\migrations\run_migrations.php --dry-run
+```
+
+Run one recommended migration:
+
+```powershell
+C:\xampp\php\php.exe database\migrations\run_migrations.php --migration=migrate_feedback.php
+```
+
+Run the recommended upgrade set:
+
+```powershell
+C:\xampp\php\php.exe database\migrations\run_migrations.php
+```
+
+Repair scripts are intentionally excluded. Run those only after a backup and only when the
+documented database repair condition applies.
+
 New student accounts see a profile setup prompt in the dashboard greeting banner. Completing
 the nickname, age, school, and course fields unlocks the rest of the student pages.
 Choose a coordinated pastel color palette in Profile → Appearance; the selection is saved in

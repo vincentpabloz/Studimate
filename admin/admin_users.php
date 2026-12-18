@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/env.php';
 require __DIR__ . '/../includes/admin_helpers.php';
@@ -125,7 +125,7 @@ function actionForm(string $csrf,int $id,string $action,string $label,string $cl
     .'<button type="submit" class="btn '.$cls.' btn-xs" style="width:auto">'.htmlspecialchars($label).'</button></form>';
 }
 
-$pageTitle='User accounts – StudiMate Admin';
+$pageTitle='User accounts | StudiMate Admin';
 $topbarTitle='User accounts';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -200,7 +200,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       </table>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:0.82rem">
-        <span class="text-muted"><?=$totalUsers?> account<?=$totalUsers===1?'':'s'?> · page <?=$page?> of <?=$pages?></span>
+        <span class="text-muted"><?=$totalUsers?> account<?=$totalUsers===1?'':'s'?> Â· page <?=$page?> of <?=$pages?></span>
         <span>
           <?php if($page>1):?><a href="admin_users.php?page=<?=$page-1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Previous</a><?php endif;?>
           <?php if($page<$pages):?><a href="admin_users.php?page=<?=$page+1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Next</a><?php endif;?>

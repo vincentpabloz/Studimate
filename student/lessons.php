@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/content_helpers.php';
@@ -178,7 +178,7 @@ $pct=count($lessonList)>0?round(($doneCount/count($lessonList))*100):0;
 $improvedCount=count(array_filter($lessonList,fn($l)=>(int)$l['attempts']>1&&(int)$l['latest_score']>(int)$l['first_score']));
 $openLessonModal=!empty($editLesson)||$err!==''||($_GET['add']??'')==='1';
 
-$pageTitle=htmlspecialchars($sub['subject_name']).' – StudiMate';
+$pageTitle=htmlspecialchars($sub['subject_name']).' | StudiMate';
 $topbarTitle=htmlspecialchars($sub['subject_name']);
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
@@ -234,7 +234,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i><?=htmlspecialchars($success)?></div>
   <?php if($reusedLesson):?>
   <a class="btn btn-accent-outline btn-sm mb-4" href="study.php?lesson_id=<?=(int)$reusedLesson['id']?>&tab=explanation">
-    Open <?=htmlspecialchars($reusedLesson['title'])?><?=htmlspecialchars($reusedLesson['subject_name']!==$sub['subject_name']?' · '.$reusedLesson['subject_name']:'')?>
+    Open <?=htmlspecialchars($reusedLesson['title'])?><?=htmlspecialchars($reusedLesson['subject_name']!==$sub['subject_name']?' Â· '.$reusedLesson['subject_name']:'')?>
   </a>
   <?php endif;?>
   <?php endif;?>
@@ -374,7 +374,7 @@ renderModulePageLayout([
             <div id="lessonDropZone" class="lesson-drop-zone" tabindex="0" role="button" aria-controls="lessonMaterial" aria-label="Choose a study material file or drag and drop it here">
               <i class="fas fa-cloud-upload-alt lesson-drop-icon"></i>
               <div id="lessonFilePrompt">Drag and drop a file here, or <span style="color:var(--primary);font-weight:600;text-decoration:underline">browse files</span></div>
-              <div style="font-size:0.72rem;color:var(--text-light);margin-top:5px">PDF, DOCX, PPT, or PPTX · up to 20 MB</div>
+              <div style="font-size:0.72rem;color:var(--text-light);margin-top:5px">PDF, DOCX, PPT, or PPTX Â· up to 20 MB</div>
               <div id="lessonFileName" aria-live="polite" style="font-size:0.78rem;font-weight:600;margin-top:8px"></div>
             </div>
             <input id="lessonMaterial" type="file" name="material" accept=".pdf,.docx,.ppt,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" style="display:none">

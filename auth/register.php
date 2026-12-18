@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(isset($_SESSION['user_id'])){header('Location: ../student/dashboard.php');exit;}
 $publicPage='signup';
 require __DIR__ . '/../config/db.php';
@@ -42,7 +42,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <meta name="description" content="Create a free StudiMate account to organize board-exam review, practice with quizzes and flashcards, and track your progress.">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="../assets/images/studimate-logo-horizontal-light.png">
-<title>StudiMate – Sign Up</title>
+<title>StudiMate | Sign Up</title>
 <script src="../assets/js/theme.js?v=<?=filemtime(__DIR__ . '/../assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="../assets/css/style.css?v=<?=filemtime(__DIR__ . '/../assets/css/style.css')?>">
 <link rel="stylesheet" href="../assets/css/landing.css?v=<?=filemtime(__DIR__ . '/../assets/css/landing.css')?>">
@@ -89,7 +89,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <div class="form-group">
             <label>Password</label>
             <div style="position:relative">
-              <input type="password" name="password" id="pw" class="form-control" placeholder="••••••••"
+              <input type="password" name="password" id="pw" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                      autocomplete="new-password" oninput="checkStrength(this)">
               <button type="button" onclick="togglePw('pw',this)"
                 style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
@@ -105,7 +105,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <div class="form-group">
             <label>Confirm Password</label>
             <div style="position:relative">
-              <input type="password" name="confirm_password" id="pw2" class="form-control" placeholder="••••••••" autocomplete="new-password">
+              <input type="password" name="confirm_password" id="pw2" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="new-password">
               <button type="button" onclick="togglePw('pw2',this)"
                 style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
                 <i class="fas fa-eye"></i>

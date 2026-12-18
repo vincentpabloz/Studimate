@@ -52,7 +52,7 @@ $prompts = [
     buildPrompt('explanation', 'Plants convert light energy.', 4, true),
 ];
 if ($prompts[0][0] !== $prompts[1][0] || $prompts[1][0] !== $prompts[2][0]
-    || !str_contains($prompts[0][1], 'up to 4 multiple-choice questions')
+    || !str_contains($prompts[0][1], 'exactly 4 distinct multiple-choice questions')
     || !str_contains($prompts[1][1], 'definition-to-term flashcards')
     || !str_contains($prompts[1][1], 'Generate all three progressive hints as part of this same response')
     || !str_contains($prompts[2][1], 'related_background array')) {
@@ -128,12 +128,17 @@ if (validateStudyOutput('flashcard', json_encode($invalidHints), 4, false, $vali
 }
 $summarySections = [];
 for ($index = 1; $index <= 5; $index++) {
-    $summarySections[] = ['heading' => 'Section ' . $index, 'content' => 'A supported lesson idea.', 'source' => 'document'];
+    $summarySections[] = ['heading' => 'Section ' . $index, 'content' => 'A supported lesson idea explains one concept. It is supported by the lesson.', 'source' => 'document'];
 }
+$summaryKeyTerms = [
+    ['term' => 'Photosynthesis', 'definition' => 'Plants use light energy to make stored chemical energy.', 'source' => 'document'],
+    ['term' => 'Chlorophyll', 'definition' => 'A green pigment that absorbs light for photosynthesis.', 'source' => 'document'],
+];
 $validSummary = json_encode([
     'topic' => 'Photosynthesis',
     'overview' => 'Plants use light energy. This process stores energy in chemical form.',
     'sections' => $summarySections,
+    'key_terms' => $summaryKeyTerms,
     'related_background' => [
         ['point' => 'Chlorophyll absorbs light.', 'source' => 'extended'],
         ['point' => 'Energy conversion occurs in plant cells.', 'source' => 'extended'],
@@ -141,12 +146,13 @@ $validSummary = json_encode([
     'takeaways' => ['Light energy is used.', 'Energy is stored.', 'Plants carry out photosynthesis.'],
 ]);
 if (validateStudyOutput('explanation', $validSummary, 0, true, $validationError) === null) {
-    throw new RuntimeException('A complete structured summary should pass JSON validation.');
+    throw new RuntimeException('A complete structured summary should pass JSON validation: ' . $validationError);
 }
 $sourceOnlySummary = json_encode([
     'topic' => 'Photosynthesis',
     'overview' => 'Plants use light energy. This process stores energy in chemical form.',
     'sections' => $summarySections,
+    'key_terms' => $summaryKeyTerms,
     'related_background' => [],
     'takeaways' => ['Light energy is used.', 'Energy is stored.', 'Plants carry out photosynthesis.'],
 ]);

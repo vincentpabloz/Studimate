@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header('Location: ../index.php');exit;}
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/course_helpers.php';
@@ -147,7 +147,7 @@ $hour=(int)date('G');
 $greet=$hour<12?'Good morning':($hour<18?'Good afternoon':'Good evening');
 $firstName=explode(' ',$_SESSION['user_name'])[0];
 
-$pageTitle='Dashboard – StudiMate';
+$pageTitle='Dashboard | StudiMate';
 $topbarTitle='Dashboard';
 $topbarDescription='Your study overview, progress, and upcoming reviews.';
 $base='../';
@@ -393,7 +393,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="review-item-icon review-item-icon--recommendation" aria-hidden="true"><i class="fas fa-lightbulb"></i></div>
     <div class="review-item-info">
       <div class="review-item-title"><?=htmlspecialchars($recommendation['title'])?></div>
-      <div class="review-item-sub"><?=htmlspecialchars($recommendation['subject_name'])?> · <?=$recommendationReason?></div>
+      <div class="review-item-sub"><?=htmlspecialchars($recommendation['subject_name'])?> Â· <?=$recommendationReason?></div>
     </div>
     <span class="recommendation-action">Review</span>
   </a>

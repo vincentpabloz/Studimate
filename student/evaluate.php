@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/admin_helpers.php';
@@ -62,7 +62,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&!$error){
   }
 }
 
-$pageTitle='Rate StudiMate – StudiMate';
+$pageTitle='Rate StudiMate | StudiMate';
 $topbarTitle='Rate StudiMate';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
@@ -75,7 +75,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <form method="POST" class="card">
     <div class="card-header"><h3>Rate StudiMate (ISO/IEC 25010)</h3></div>
     <div class="card-body">
-      <p class="text-sm text-muted" style="margin:0 0 14px">Rate each statement from 1 (Poor) to 5 (Excellent): 5 Excellent · 4 Very Good · 3 Good · 2 Fair · 1 Poor. Skip any statement you cannot judge.</p>
+      <p class="text-sm text-muted" style="margin:0 0 14px">Rate each statement from 1 (Poor) to 5 (Excellent): 5 Excellent Â· 4 Very Good Â· 3 Good Â· 2 Fair Â· 1 Poor. Skip any statement you cannot judge.</p>
       <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
 
       <div style="margin-bottom:18px;font-size:0.9rem">

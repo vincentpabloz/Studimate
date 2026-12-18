@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header('Location: ../index.php');exit;}
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/content_helpers.php';
@@ -71,7 +71,7 @@ if(!$force&&$cachedUnits!==null){
 
 $apiKey=getenv('GEMINI_API_KEY')?:($_ENV['GEMINI_API_KEY']??'');
 if(!$apiKey){
-  $_SESSION['microlearning_error']='AI is not configured. Add GEMINI_API_KEY to the .env file.';
+  $_SESSION['microlearning_error']='Study material generation is unavailable right now. Please contact the administrator.';
   $redirectToStudy($lessonId);
 }
 

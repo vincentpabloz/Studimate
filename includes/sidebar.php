@@ -53,7 +53,8 @@ if(isset($pdo,$_SESSION['user_id'])){
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
     <a class="sidebar-brand" href="<?=$base??''?>student/dashboard.php" aria-label="StudiMate dashboard">
-      <span class="sidebar-brand-studi">Studi</span><span class="sidebar-brand-mate">Mate</span>
+      <img class="brand-logo-light" src="<?=$base??''?>assets/images/studimate-logo-horizontal-light.png" alt="StudiMate">
+      <img class="brand-logo-dark" src="<?=$base??''?>assets/images/studimate-logo-horizontal-dark.png" alt="">
     </a>
     <button type="button" class="sidebar-back-button" id="sidebarBackButton" aria-label="Back to page" title="Back">
       <i class="fas fa-arrow-left" aria-hidden="true"></i>
@@ -64,7 +65,6 @@ if(isset($pdo,$_SESSION['user_id'])){
     <div class="nav-item">
       <a href="<?=$base??''?>student/dashboard.php" class="<?=isActive('dashboard.php')?>">
         <i class="fas fa-th-large"></i> Dashboard
-        <?php if(isActive('dashboard.php')==='active'):?><span class="nav-dot nav-dot-dashboard"></span><?php endif;?>
       </a>
     </div>
     <div class="nav-item">
@@ -116,16 +116,15 @@ if(isset($pdo,$_SESSION['user_id'])){
         <?php endif;?>
       </div>
     </section>
+    <div class="sidebar-utility-links" aria-label="More options">
+      <a href="<?=$base??''?>student/settings.php" class="<?=isActive('settings.php')?>"<?=isActive('settings.php')==='active'?' aria-current="page"':''?>>
+        <i class="fas fa-cog" aria-hidden="true"></i> Settings
+      </a>
+      <button type="button" data-feedback-open aria-haspopup="dialog" aria-controls="feedbackFormDialog">
+        <i class="far fa-comment-alt" aria-hidden="true"></i> Feedback
+      </button>
+    </div>
   </nav>
-
-  <div class="sidebar-utility-links" aria-label="More options">
-    <a href="<?=$base??''?>student/settings.php" class="<?=isActive('settings.php')?>"<?=isActive('settings.php')==='active'?' aria-current="page"':''?>>
-      <i class="fas fa-cog" aria-hidden="true"></i> Settings
-    </a>
-    <button type="button" data-feedback-open aria-haspopup="dialog" aria-controls="feedbackFormDialog">
-      <i class="far fa-comment-alt" aria-hidden="true"></i> Feedback
-    </button>
-  </div>
 
   <div class="sidebar-user">
     <div class="s-avatar"><?=htmlspecialchars($_initial)?></div>

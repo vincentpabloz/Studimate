@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_bootstrap.php';
 if(isset($_SESSION['user_id'])){header('Location: '.((($_SESSION['user_role']??'')==='admin')?'admin/admin.php':'student/dashboard.php'));exit;}
 require __DIR__ . '/config/db.php';
 $showLogin=($_SERVER['REQUEST_METHOD']==='POST')
@@ -67,17 +67,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <meta name="description" content="<?= $showLogin ? 'Log in to your StudiMate study workspace.' : 'Organize board-exam review lessons, practice with quizzes and flashcards, and track your progress while making room for life beyond studying.' ?>">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Board Exam Prep That Fits Your Life' ?>">
+<meta property="og:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate â€“ Board Exam Prep That Fits Your Life' ?>">
 <meta property="og:description" content="Prepare for board exams with organized review, focused quiz and flashcard practice, and a steady routine that leaves room for life.">
 <?php $socialBaseUrl = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost'); ?>
 <?php $socialBasePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/'); ?>
 <meta property="og:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate – Board Exam Prep That Fits Your Life' ?>">
+<meta name="twitter:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate â€“ Board Exam Prep That Fits Your Life' ?>">
 <meta name="twitter:description" content="Organize board review, practice with quizzes and flashcards, and keep your study routine balanced.">
 <meta name="twitter:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
 <link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
-<title><?= $showLogin ? 'StudiMate – Log In' : 'StudiMate – Board Exam Prep That Fits Your Life' ?></title>
+<title><?= $showLogin ? 'StudiMate | Log In' : 'StudiMate | Board Exam Prep That Fits Your Life' ?></title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">
 <link rel="stylesheet" href="assets/css/landing.css?v=<?=filemtime(__DIR__ . '/assets/css/landing.css')?>">
@@ -142,13 +142,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <h1>Get board-exam ready, <em>at your pace.</em></h1>
           <p>Organize review lessons, practice with AI-powered quizzes and flashcards, and track your progress while making room for rest and life beyond exam day.</p>
           <div class="landing-hero-actions">
-            <a class="landing-button landing-button-primary" href="auth/register.php">Start studying <span aria-hidden="true">→</span></a>
+            <a class="landing-button landing-button-primary" href="auth/register.php">Start studying <span aria-hidden="true">â†’</span></a>
             <a class="landing-button landing-button-secondary" href="#features">Explore features</a>
           </div>
           <div class="landing-benefits" aria-label="StudiMate benefits">
-            <span><b aria-hidden="true">✓</b> Organized review</span>
-            <span><b aria-hidden="true">✓</b> Focused practice</span>
-            <span><b aria-hidden="true">✓</b> Room for life</span>
+            <span><b aria-hidden="true">âœ“</b> Organized review</span>
+            <span><b aria-hidden="true">âœ“</b> Focused practice</span>
+            <span><b aria-hidden="true">âœ“</b> Room for life</span>
           </div>
         </div>
 
@@ -182,8 +182,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
               <div class="study-chart-labels" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
             </div>
             <div class="study-preview-subject">
-              <span class="study-preview-subject-icon" aria-hidden="true">✦</span>
-              <span><strong>Biology</strong><small>Cell structure · 6 lessons</small></span>
+              <span class="study-preview-subject-icon" aria-hidden="true">âœ¦</span>
+              <span><strong>Biology</strong><small>Cell structure Â· 6 lessons</small></span>
               <span class="study-preview-progress"><i></i></span>
               <b>78%</b>
             </div>
@@ -220,7 +220,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             <p>See your quiz and study progress, choose what to revisit, and leave space for rest and daily life.</p>
           </article>
         </div>
-        <a class="landing-button landing-button-light" href="auth/register.php">Create your free account <span aria-hidden="true">→</span></a>
+        <a class="landing-button landing-button-light" href="auth/register.php">Create your free account <span aria-hidden="true">â†’</span></a>
       </div>
     </section>
 
@@ -229,7 +229,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         <span class="landing-eyebrow">Using StudiMate</span>
         <h2>Terms &amp; Conditions</h2>
         <p>Use StudiMate with your own account and keep your sign-in details private. Only upload or share study materials you have permission to use. Quizzes and other AI-generated study aids can make mistakes, so check important information against your course materials.</p>
-        <p>StudiMate stores account details and learning activity, such as lessons and quiz results, to provide its study and progress features. By creating an account, you agree to use the service responsibly and follow your school’s applicable rules.</p>
+        <p>StudiMate stores account details and learning activity, such as lessons and quiz results, to provide its study and progress features. By creating an account, you agree to use the service responsibly and follow your schoolâ€™s applicable rules.</p>
       </div>
     </section>
   </main>

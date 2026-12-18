@@ -128,8 +128,8 @@ function microGemini(string $prompt, string $apiKey, ?string &$error = null): ?s
 {
     $error = null;
     $model = getenv('GEMINI_MODEL') ?: ($_ENV['GEMINI_MODEL'] ?? '') ?: 'gemini-3.5-flash-lite';
-    if (!$apiKey) { $error = 'AI is not configured. Add GEMINI_API_KEY to the .env file.'; return null; }
-    if (!function_exists('curl_init')) { $error = 'PHP cURL is not enabled. Enable the cURL extension and restart Apache.'; return null; }
+    if (!$apiKey) { $error = 'Study material generation is unavailable right now. Please contact the administrator.'; return null; }
+    if (!function_exists('curl_init')) { $error = 'Study material generation is unavailable right now. Please try again later.'; return null; }
     $ch = curl_init('https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -145,15 +145,15 @@ function microGemini(string $prompt, string $apiKey, ?string &$error = null): ?s
     $res = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
-    if ($res === false) { $error = 'Could not connect to the Gemini API. Check the internet connection.'; return null; }
+    if ($res === false) { error_log('Gemini microlearning request connection failure.'); $error = 'We could not connect to the study service. Please check your internet connection and try again.'; return null; }
     $d = json_decode($res, true);
     if ($status < 200 || $status >= 300) {
+        error_log('Gemini microlearning request failed with HTTP ' . $status);
         $error = match ($status) {
-            400, 401, 403 => 'Gemini rejected the request. Check GEMINI_API_KEY and GEMINI_MODEL.',
-            404 => 'Gemini model not found. Check GEMINI_MODEL in .env.',
-            429 => 'Gemini free quota or rate limit reached. Wait a minute and try again.',
-            500, 503 => 'Gemini is temporarily unavailable. Try again shortly.',
-            default => 'Gemini request failed with HTTP ' . $status . '.',
+            400, 401, 403, 404 => 'Study material generation is unavailable right now. Please contact the administrator.',
+            429 => 'The study service is busy or has reached its usage limit. Please try again later.',
+            500, 502, 503 => 'The study service is temporarily unavailable. Please try again shortly.',
+            default => 'Study material generation could not be completed. Please try again.',
         };
         return null;
     }
@@ -161,7 +161,7 @@ function microGemini(string $prompt, string $apiKey, ?string &$error = null): ?s
     foreach (($d['candidates'][0]['content']['parts'] ?? []) as $part) {
         if (isset($part['text']) && empty($part['thought'])) { $text .= $part['text']; }
     }
-    if (trim($text) === '') { $error = 'Gemini returned an empty response. Try again.'; return null; }
+    if (trim($text) === '') { $error = 'The study service did not return usable study materials. Please try again.'; return null; }
     return trim($text);
 }
 

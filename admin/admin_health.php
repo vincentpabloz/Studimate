@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/env.php';
 require __DIR__ . '/../includes/admin_helpers.php';
@@ -13,7 +13,7 @@ $groups=[];
 foreach($checks as $c){$groups[$c['group']][]=$c;}
 $checkedAt=date('M j, Y g:i A');
 
-$pageTitle='System health – StudiMate Admin';
+$pageTitle='System health | StudiMate Admin';
 $topbarTitle='System health';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -43,8 +43,8 @@ include __DIR__ . '/../includes/admin_sidebar.php';
     <div class="card-body">
       <?php foreach($items as $c):?>
       <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);font-size:0.85rem">
-        <span style="width:18px;font-weight:700;color:<?=$c['ok']?'var(--success)':'var(--danger)'?>"><?=$c['ok']?'✓':'✗'?></span>
-        <span style="flex:1"><?=htmlspecialchars($c['label'])?><?php if($c['detail']!==''):?><span class="text-muted"> – <?=htmlspecialchars($c['detail'])?></span><?php endif;?></span>
+        <span style="width:18px;font-weight:700;color:<?=$c['ok']?'var(--success)':'var(--danger)'?>"><?=$c['ok']?'âœ“':'âœ—'?></span>
+        <span style="flex:1"><?=htmlspecialchars($c['label'])?><?php if($c['detail']!==''):?><span class="text-muted"> â€“ <?=htmlspecialchars($c['detail'])?></span><?php endif;?></span>
       </div>
       <?php endforeach;?>
     </div>

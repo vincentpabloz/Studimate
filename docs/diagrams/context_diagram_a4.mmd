@@ -1,0 +1,14 @@
+flowchart TB
+    Student["Student"]
+    Admin["Administrator"]
+    System(["0. Studimate"])
+    AI["AI Providers (Gemini)"]
+    SMTP["SMTP Email Service"]
+    Student -->|"account, profile, subjects, lessons, documents, answers, activity, feedback"| System
+    System -->|"study materials, progress, recommendations, review schedules, reminders"| Student
+    Admin -->|"administration requests"| System
+    System -->|"usage, learning, feedback and reuse reports"| Admin
+    System -->|"lesson content and prompts"| AI
+    AI -->|"summaries, quizzes, flashcards, microlearning"| System
+    System -->|"reminder requests"| SMTP
+    SMTP -->|"delivery status"| System

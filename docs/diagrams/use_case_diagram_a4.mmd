@@ -1,0 +1,33 @@
+flowchart LR
+    Student(("Student"))
+    Admin(("Administrator"))
+    subgraph S["Studimate system boundary"]
+      U1["Register / Login"]
+      U2["Manage Profile"]
+      U3["Settings & Password"]
+      U4["Manage Subjects & Lessons"]
+      U5["Upload Document / Extract Text"]
+      U6["Generate / Reuse Study Materials"]
+      U7["Fresh Generate"]
+      U8["Save Study Materials"]
+      U9["Take Quiz"]
+      U10["Complete Microlearning"]
+      U11["View Progress & Recommendations"]
+      U12["Schedule Reviews"]
+      U13["Submit Feedback / Report Wrong Item"]
+      U14["Manage Student Accounts"]
+      U15["View Learning Progress"]
+      U16["View Usage & Reuse Reports"]
+      U17["Review Feedback & System Health"]
+      H1["Check cache"]
+      H2["Validate"]
+      H3["Save Quiz Result"]
+      H4["Identify item"]
+    end
+    Student --- U1 & U2 & U3 & U4 & U5 & U6 & U7 & U8 & U9 & U10 & U11 & U12 & U13
+    Admin --- U1 & U14 & U15 & U16 & U17
+    H1 -.->|"include"| U6
+    H2 -.->|"include"| U6
+    H3 -.->|"include"| U9
+    H4 -.->|"include"| U13
+    U7 -.->|"extend"| U6

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/env.php';
 require __DIR__ . '/../includes/admin_helpers.php';
@@ -44,7 +44,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 $fmt=fn($t)=>$t?date('M j, Y g:i A',strtotime($t)):'Never';
 $initial=strtoupper(substr($u['name'],0,1));
 
-$pageTitle='Profile – StudiMate Admin';
+$pageTitle='Profile | StudiMate Admin';
 $topbarTitle='Profile';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -59,7 +59,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
     <div class="profile-avatar-lg"><?=htmlspecialchars($initial)?></div>
     <div>
       <div class="profile-name"><?=htmlspecialchars($u['name'])?></div>
-      <div class="profile-sub"><?=htmlspecialchars($u['email'])?> · Administrator</div>
+      <div class="profile-sub"><?=htmlspecialchars($u['email'])?> Â· Administrator</div>
       <div class="profile-active">Active</div>
     </div>
   </div>
@@ -79,7 +79,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
           <label>Email</label>
           <input type="email" class="form-control form-control-flat" value="<?=htmlspecialchars($u['email'])?>" disabled style="opacity:0.6;cursor:not-allowed">
         </div>
-        <p class="text-sm text-muted" style="margin:0 0 14px">Member since <?=htmlspecialchars(date('M j, Y',strtotime($u['created_at'])))?> · Last login <?=htmlspecialchars($fmt($u['last_login_at']))?></p>
+        <p class="text-sm text-muted" style="margin:0 0 14px">Member since <?=htmlspecialchars(date('M j, Y',strtotime($u['created_at'])))?> Â· Last login <?=htmlspecialchars($fmt($u['last_login_at']))?></p>
         <button type="submit" class="btn btn-primary btn-pill" style="width:auto;padding:10px 22px">Save Changes</button>
       </form>
     </div>

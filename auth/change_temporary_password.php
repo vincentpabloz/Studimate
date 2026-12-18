@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if (empty($_SESSION['user_id'])) {
     header('Location: ../index.php?view=login');
     exit;
@@ -41,14 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StudiMate – Change Password</title>
+<title>StudiMate | Change Password</title>
 <script src="../assets/js/theme.js?v=<?=filemtime(__DIR__ . '/../assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="../assets/css/style.css?v=<?=filemtime(__DIR__ . '/../assets/css/style.css')?>">
 </head>
 <body>
 <div class="auth-page">
   <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
-    <span data-theme-icon aria-hidden="true">☾</span>
+    <span data-theme-icon aria-hidden="true">â˜¾</span>
     <span data-theme-label>Dark mode</span>
   </button>
   <div class="auth-brand">

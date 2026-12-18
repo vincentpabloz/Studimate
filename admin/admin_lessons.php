@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/admin_helpers.php';
 requireAdmin($pdo);
@@ -60,7 +60,7 @@ $th='text-align:left;padding:8px 10px;font-size:0.72rem;color:var(--text-light);
 $td='padding:9px 10px;font-size:0.84rem;border-bottom:1px solid var(--border);vertical-align:top';
 $qs=$q!==''?'&q='.urlencode($q):'';
 
-$pageTitle='Lesson inventory – StudiMate Admin';
+$pageTitle='Lesson inventory | StudiMate Admin';
 $topbarTitle='Lesson inventory';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -117,13 +117,13 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:0.82rem">
-        <span class="text-muted"><?=$totalLessons?> lesson<?=$totalLessons===1?'':'s'?> · page <?=$page?> of <?=$pages?></span>
+        <span class="text-muted"><?=$totalLessons?> lesson<?=$totalLessons===1?'':'s'?> Â· page <?=$page?> of <?=$pages?></span>
         <span>
           <?php if($page>1):?><a href="admin_lessons.php?page=<?=$page-1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Previous</a><?php endif;?>
           <?php if($page<$pages):?><a href="admin_lessons.php?page=<?=$page+1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Next</a><?php endif;?>
         </span>
       </div>
-      <p class="text-sm text-muted" style="margin:12px 0 0">This inventory omits student identities, lesson text, quiz answers, and uploaded-file contents. “Out of date” means content was generated for an earlier lesson version.</p>
+      <p class="text-sm text-muted" style="margin:12px 0 0">This inventory omits student identities, lesson text, quiz answers, and uploaded-file contents. â€œOut of dateâ€ means content was generated for an earlier lesson version.</p>
     </div>
   </div>
 </div>

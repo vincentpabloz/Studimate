@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if (!isset($_SESSION['user_id'])) {
     header('Location: ../index.php');
     exit;
@@ -108,7 +108,7 @@ $hasExtendedItems = (bool)array_filter(array_merge($quizQuestions, $flashcards),
     return ($item['source'] ?? 'document') === 'extended';
 });
 
-$pageTitle = htmlspecialchars($lesson['title']) . ' – Study – StudiMate';
+$pageTitle = htmlspecialchars($lesson['title']) . ' | Study | StudiMate';
 $topbarTitle = 'Study';
 $base = '../';
 include __DIR__ . '/../includes/header.php';
@@ -127,6 +127,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div style="font-size:0.76rem;color:var(--text-light);margin-bottom:4px"><?=htmlspecialchars($lesson['subject_name'])?></div>
       <h2 style="font-size:1.6rem;font-weight:800;letter-spacing:-.03em;margin:0;color:var(--text-dark)"><?=htmlspecialchars($lesson['title'])?></h2>
       <p class="study-page-instruction">Pick how you want to study this lesson.</p>
+      <div class="study-output-tabs-wrap">
       <div class="study-output-tabs" role="tablist" aria-label="Lesson study materials">
         <?php
           $tabIcons=['file'=>'fa-file-alt','explanation'=>'fa-align-left','microlearning'=>'fa-bolt','quiz'=>'fa-check-circle','flashcard'=>'fa-clone'];
@@ -148,6 +149,7 @@ include __DIR__ . '/../includes/sidebar.php';
         <?php endif;?>
         <?php endforeach; ?>
       </div>
+      </div>
     </div>
   </div>
 <?php $studyBanner=ob_get_clean();ob_start();?>
@@ -157,7 +159,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="card-header"><h3>Original lesson file</h3></div>
       <div class="card-body">
         <p class="text-sm"><?=htmlspecialchars($document['original_filename'])?></p>
-        <p class="text-sm text-muted">Uploaded <?=htmlspecialchars(date('M j, Y', strtotime($document['created_at'])))?> · <?=htmlspecialchars(strtoupper($document['file_type']))?></p>
+        <p class="text-sm text-muted">Uploaded <?=htmlspecialchars(date('M j, Y', strtotime($document['created_at'])))?> Â· <?=htmlspecialchars(strtoupper($document['file_type']))?></p>
         <a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="actions/download_document.php?id=<?=(int)$document['id']?>">
           <i class="fas fa-download"></i> Download original file
         </a>
@@ -185,7 +187,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="card-body" style="line-height:1.7;font-size:0.88rem;color:var(--text-dark)"><?=renderSummary($savedOutputs['explanation'])?></div>
     </div>
     <?php else: ?>
-    <div class="empty-state"><i class="fas fa-file-alt"></i><h4>No saved summary</h4><p>Generate a summary and use “Save to Subject” to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=explanation">Generate summary</a></div>
+    <div class="empty-state"><i class="fas fa-file-alt"></i><h4>No saved summary</h4><p>Generate a summary and use â€œSave to Subjectâ€ to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=explanation">Generate summary</a></div>
     <?php endif; ?>
   </section>
 
@@ -255,7 +257,7 @@ include __DIR__ . '/../includes/sidebar.php';
 
   <section id="study-panel-quiz" role="tabpanel" aria-labelledby="study-tab-quiz" style="<?=$activeTab === 'quiz' ? '' : 'display:none'?>">
     <?php if (!isset($savedOutputs['quiz'])): ?>
-    <div class="empty-state"><i class="fas fa-question-circle"></i><h4>No saved quiz</h4><p>Generate a quiz and use “Save to Subject” to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=quiz">Generate quiz</a></div>
+    <div class="empty-state"><i class="fas fa-question-circle"></i><h4>No saved quiz</h4><p>Generate a quiz and use â€œSave to Subjectâ€ to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=quiz">Generate quiz</a></div>
     <?php elseif (!$quizQuestions): ?>
     <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> The saved quiz format could not be read.</div>
       <?php elseif (count($quizQuestions) < 5): ?>
@@ -286,7 +288,7 @@ include __DIR__ . '/../includes/sidebar.php';
 
   <section id="study-panel-flashcard" role="tabpanel" aria-labelledby="study-tab-flashcard" style="<?=$activeTab === 'flashcard' ? '' : 'display:none'?>">
     <?php if (!isset($savedOutputs['flashcard'])): ?>
-    <div class="empty-state"><i class="fas fa-clone"></i><h4>No saved flashcards</h4><p>Generate flashcards and use “Save to Subject” to keep them with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=flashcard">Generate flashcards</a></div>
+    <div class="empty-state"><i class="fas fa-clone"></i><h4>No saved flashcards</h4><p>Generate flashcards and use â€œSave to Subjectâ€ to keep them with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=flashcard">Generate flashcards</a></div>
     <?php elseif (!$flashcards): ?>
     <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> The saved flashcards format could not be read.</div>
     <?php else: ?>
@@ -337,7 +339,7 @@ renderModulePageLayout([
     </header>
     <div class="modal-body study-modal-body">
       <div id="studyQuizMode" class="study-mode" hidden>
-        <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibility…</div>
+        <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibilityâ€¦</div>
         <div id="studyQuizQuestion" hidden>
           <div class="study-question-card">
             <div class="study-question-meta">
@@ -388,7 +390,7 @@ renderModulePageLayout([
         </div>
         <button type="button" class="btn btn-outline btn-pill btn-sm study-report-button" data-study-report="flashcard">Report wrong</button>
         <span class="text-sm text-muted" id="studyFlashcardReportStatus" role="status" aria-live="polite"></span>
-        <p class="fc-hint">Recall the term, use hints if needed, or flip the card to check your answer · Use arrow keys to navigate</p>
+        <p class="fc-hint">Recall the term, use hints if needed, or flip the card to check your answer Â· Use arrow keys to navigate</p>
       </div>
     </div>
     <footer class="modal-footer study-modal-footer" id="studyModalFooter">
@@ -404,6 +406,7 @@ $quizJson = json_encode($quizQuestions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_
 $flashcardCount = count($flashcards);
 $quizStatusJson = json_encode($quizStatus, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
 $extraJs = 'window.showStudyTab=function(key){["file","explanation","microlearning","quiz","flashcard"].forEach(function(name){var tab=document.getElementById("study-tab-"+name);var panel=document.getElementById("study-panel-"+name);var active=name===key;if(tab)tab.setAttribute("aria-selected",active?"true":"false");if(panel)panel.style.display=active?"block":"none";});var tip=document.getElementById("studyTip");if(tip)tip.hidden=key==="file";var page=document.querySelector(".study-page");if(page){page.classList.toggle("study-summary-active",key==="explanation");page.classList.toggle("study-file-active",key==="file");}history.replaceState(null,"","study.php?lesson_id='. $lessonId .'&tab="+encodeURIComponent(key));};';
+$extraJs .= '(function(){var scroller=document.querySelector(".study-page .study-output-tabs");var wrap=document.querySelector(".study-page .study-output-tabs-wrap");if(!scroller||!wrap)return;var update=function(){var overflow=scroller.scrollWidth>scroller.clientWidth+2;var atEnd=scroller.scrollLeft+scroller.clientWidth>=scroller.scrollWidth-2;wrap.classList.toggle("is-scrollable",overflow);wrap.classList.toggle("at-end",!overflow||atEnd);};scroller.addEventListener("scroll",update,{passive:true});window.addEventListener("resize",update);requestAnimationFrame(update);})();';
 if ($quizQuestions || $flashcards) {
     $extraJs .= 'initStudyModal('.($quizJson ?: '[]').','.($quizStatusJson ?: '{"attempts":[],"latest":null,"eligible":true}').','.$flashcardCount.','. $lessonId .','
         .json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT).','

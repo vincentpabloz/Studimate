@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 $uid=$_SESSION['user_id'];$base='../';
@@ -31,7 +31,7 @@ $overdue=$pdo->prepare("
 ");
 $overdue->execute([$uid]);$overdueList=$overdue->fetchAll();
 
-$pageTitle='Recommendations – StudiMate';
+$pageTitle='Recommendations | StudiMate';
 $topbarTitle='Recommendations';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
@@ -42,11 +42,11 @@ include __DIR__ . '/../includes/sidebar.php';
   <?php if(!empty($overdueList)):?>
   <div class="alert alert-danger mb-4">
     <i class="fas fa-fire"></i>
-    <strong><?=count($overdueList)?> overdue review<?=count($overdueList)>1?'s':''?></strong> — study these first!
+    <strong><?=count($overdueList)?> overdue review<?=count($overdueList)>1?'s':''?></strong> - study these first!
   </div>
   <div class="card mb-6">
     <div class="card-header">
-      <h3>🔴 Overdue — Do These First</h3>
+      <h3>🔴 Overdue - Do These First</h3>
       <span class="badge badge-danger"><?=count($overdueList)?></span>
     </div>
     <div class="card-body" style="padding:8px 18px">

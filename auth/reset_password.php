@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/password_reset_helpers.php';
 date_default_timezone_set('Asia/Manila');
@@ -40,7 +40,7 @@ if ($reset && $_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StudiMate – Reset Password</title>
+<title>StudiMate | Reset Password</title>
 <script src="../assets/js/theme.js?v=<?=filemtime(__DIR__ . '/../assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="../assets/css/style.css?v=<?=filemtime(__DIR__ . '/../assets/css/style.css')?>">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -48,7 +48,7 @@ if ($reset && $_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
 <div class="auth-page">
   <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
-    <span data-theme-icon aria-hidden="true">☾</span>
+    <span data-theme-icon aria-hidden="true">â˜¾</span>
     <span data-theme-label>Dark mode</span>
   </button>
   <div class="auth-brand">
@@ -76,9 +76,9 @@ if ($reset && $_SERVER['REQUEST_METHOD'] === 'POST') {
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
         <input type="hidden" name="token" value="<?= htmlspecialchars($token, ENT_QUOTES) ?>">
         <div class="form-group"><label>New password</label>
-          <input type="password" name="password" class="form-control" placeholder="••••••••" autocomplete="new-password" required></div>
+          <input type="password" name="password" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="new-password" required></div>
         <div class="form-group"><label>Confirm password</label>
-          <input type="password" name="confirm_password" class="form-control" placeholder="••••••••" autocomplete="new-password" required></div>
+          <input type="password" name="confirm_password" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="new-password" required></div>
         <button type="submit" class="btn btn-primary">Update password</button>
       </form>
     <?php endif; ?>

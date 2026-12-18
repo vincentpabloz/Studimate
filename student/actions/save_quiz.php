@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__, 2) . '/includes/session_bootstrap.php';
 header('Content-Type: application/json');
 if (!isset($_SESSION['user_id'])) {
     http_response_code(401);
@@ -134,7 +134,7 @@ if ($schedule->rowCount() === 0) {
 }
 
 if ($percentage < 60) {
-    $reason = $percentage < 40 ? 'Low quiz score – urgent review needed' : 'Below target – needs review';
+    $reason = $percentage < 40 ? 'Low quiz score â€“ urgent review needed' : 'Below target â€“ needs review';
     $recommendation = $pdo->prepare('
         INSERT INTO recommendations (user_id,lesson_id,reason,priority) VALUES (?,?,?,?)
         ON DUPLICATE KEY UPDATE reason=VALUES(reason),priority=VALUES(priority),created_at=NOW()

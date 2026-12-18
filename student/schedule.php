@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/page_layout.php';
@@ -37,7 +37,7 @@ foreach($schedules as $s){
 }
 $today=date('Y-m-d');
 
-$pageTitle='Schedule – StudiMate';
+$pageTitle='Schedule | StudiMate';
 $topbarTitle='Schedule';
 $topbarDescription='See your upcoming reviews and plan your study sessions.';
 include __DIR__ . '/../includes/header.php';

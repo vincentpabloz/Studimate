@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/admin_analytics_helpers.php';
 
@@ -36,7 +36,7 @@ $scoreClass = static function (float $score): string {
     return $score >= 75 ? 'topic-score-high' : ($score >= 50 ? 'topic-score-mid' : 'topic-score-low');
 };
 $chartJson = static fn($value) => json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-$pageTitle = 'Program progress – StudiMate Admin';
+$pageTitle = 'Program progress | StudiMate Admin';
 $topbarTitle = 'Program Progress';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -78,9 +78,9 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       <div class="card-body">
         <div class="admin-course-metrics">
           <div><span>Students</span><strong><?=$metrics['students']?></strong></div>
-          <div><span>Average quiz</span><strong><?=$metrics['average_pct']===null?'—':$metrics['average_pct'].'%'?></strong></div>
-          <div><span>Quiz completion</span><strong><?=$metrics['completion_pct']===null?'—':$metrics['completion_pct'].'%'?></strong></div>
-          <div><span>Micro completion</span><strong><?=$metrics['micro_pct']===null?'—':$metrics['micro_pct'].'%'?></strong></div>
+          <div><span>Average quiz</span><strong><?=$metrics['average_pct']===null?'â€”':$metrics['average_pct'].'%'?></strong></div>
+          <div><span>Quiz completion</span><strong><?=$metrics['completion_pct']===null?'â€”':$metrics['completion_pct'].'%'?></strong></div>
+          <div><span>Micro completion</span><strong><?=$metrics['micro_pct']===null?'â€”':$metrics['micro_pct'].'%'?></strong></div>
         </div>
         <?php if ($metrics['average_pct'] === null):?><p class="text-sm text-muted">No quiz data yet.</p><?php endif;?>
         <div class="admin-course-topic-columns">
@@ -132,7 +132,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
         </table>
       </div>
       <div class="feedback-pagination">
-        <span><?=number_format($report['topic_pagination']['total'])?> topics · page <?=$report['topic_pagination']['page']?> of <?=$report['topic_pagination']['pages']?></span>
+        <span><?=number_format($report['topic_pagination']['total'])?> topics Â· page <?=$report['topic_pagination']['page']?> of <?=$report['topic_pagination']['pages']?></span>
         <div>
           <?php if ($report['topic_pagination']['page'] > 1):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($report['topic_pagination']['page']-1), ENT_QUOTES, 'UTF-8')?>">Previous</a><?php endif;?>
           <?php if ($report['topic_pagination']['page'] < $report['topic_pagination']['pages']):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($report['topic_pagination']['page']+1), ENT_QUOTES, 'UTF-8')?>">Next</a><?php endif;?>

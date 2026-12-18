@@ -20,10 +20,10 @@ function buildStudyBundlePrompt(array $types, array $counts, string $lessonTitle
                     ? 'You may add 2-4 highly reliable same-topic related_background points, each with source "extended", while keeping at most 30% of all sections and background points extended.'
                     : 'Set related_background to an empty array and use only lesson-supported information.');
         } elseif ($type === 'quiz') {
-            $instructions[] = '"quiz": {"topic":"...","questions":[{"question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"One sentence.","source":"document"}]}. Create up to '
+            $instructions[] = '"quiz": {"topic":"...","questions":[{"question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","explanation":"One sentence.","source":"document"}]}. Create exactly '
                 . $count . ' distinct questions, exactly four distinct choices and one correct answer per question.';
         } elseif ($type === 'flashcard') {
-            $instructions[] = '"flashcard": {"topic":"...","flashcards":[{"front":"Complete, descriptive definition or explanation without the answer term","back":"Only the corresponding term, concept, or name","hints":["First letter of the term","Important keyword or clue","Short, simpler explanation"],"source":"document"}]}. Create up to '
+            $instructions[] = '"flashcard": {"topic":"...","flashcards":[{"front":"Complete, descriptive definition or explanation without the answer term","back":"Only the corresponding term, concept, or name","hints":["First letter of the term","Important keyword or clue","Short, simpler explanation"],"source":"document"}]}. Create exactly '
                 . $count . ' distinct cards, one concept per card. Use accurate information from the lesson. Fronts must be clear definitions, explanations, characteristics, or functions, not generic questions and must not reveal the answer. Backs must contain only the matching answer term, with no explanation. Generate all three ordered hints in this same response, never on a later request. Hint 1 must be exactly the first letter of the back term; hint 2 an important keyword or clue; hint 3 a short, simpler explanation. No hint may state or include the full answer term. Do not create multiple-choice questions.';
         } else {
             $instructions[] = '"microlearning": {"units":[{"title":"...","content":"...","takeaway":"One sentence.","question":"...","options":["...","...","...","..."],"answer":0}]}. Create '

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__, 2) . '/includes/session_bootstrap.php';
 if (!isset($_SESSION['user_id'])) {
     header('Location: ../../index.php');
     exit;
@@ -238,7 +238,7 @@ try {
     }
 
     $_SESSION['upload_success'] = $existingLesson
-        ? 'Document saved separately and linked to existing lesson “' . $existingLesson['title'] . '”.'
+        ? 'Document saved separately and linked to existing lesson â€œ' . $existingLesson['title'] . 'â€.'
         : ($typedText !== ''
             ? 'Document text and your lesson notes were combined and saved as one lesson.'
             : 'Document extracted and saved as a lesson. Choose an output when you are ready');

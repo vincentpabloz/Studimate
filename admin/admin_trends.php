@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/env.php';
 require __DIR__ . '/../includes/admin_helpers.php';
@@ -14,7 +14,7 @@ $chartJson=fn($v)=>json_encode($v,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_H
 $firstDay=date('M j',strtotime($series['dates'][0]));
 $lastDay=date('M j, Y',strtotime($series['dates'][count($series['dates'])-1]));
 
-$pageTitle='Usage trends – StudiMate Admin';
+$pageTitle='Usage trends | StudiMate Admin';
 $topbarTitle='Usage trends';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -42,7 +42,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       <div class="admin-stats mb-4">
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['ai_new']?></div><div class="analytics-stat-label">New AI generations</div></div>
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['ai_reused']?></div><div class="analytics-stat-label">Reused from saved copies</div></div>
-        <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['reuse_pct']!==null?$sum['reuse_pct'].'%':'–'?></div><div class="analytics-stat-label">Of requests avoided Gemini</div></div>
+        <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['reuse_pct']!==null?$sum['reuse_pct'].'%':'â€“'?></div><div class="analytics-stat-label">Of requests avoided Gemini</div></div>
         <div class="analytics-stat"><div class="analytics-stat-val" style="<?=$sum['ai_failed']?'color:var(--danger)':''?>"><?=$sum['ai_failed']?></div><div class="analytics-stat-label">Failed requests</div></div>
       </div>
       <canvas id="aiChart" height="130"></canvas>

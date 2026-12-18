@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/page_layout.php';
@@ -108,7 +108,7 @@ $stmt=$pdo->prepare("
 $stmt->execute([$uid]);$subjects=$stmt->fetchAll();
 $newSubjectId=isset($_GET['added'])?(int)$_GET['added']:0;
 
-$pageTitle='Subjects – StudiMate';
+$pageTitle='Subjects - StudiMate';
 $topbarTitle='StudiMate';
 $topbarDescription='Organize your subjects and choose one to continue studying.';
 include __DIR__ . '/../includes/header.php';
@@ -145,13 +145,10 @@ include __DIR__ . '/../includes/sidebar.php';
       <i class="fas fa-search" aria-hidden="true"></i>
       <input type="search" id="subjectSearch" placeholder="Search subjects" aria-label="Search subjects">
     </label>
-    <div class="subjects-sort-label">
-      <select id="subjectSort" class="subjects-sort" aria-label="Sort subjects">
-        <option value="recent">Sort: Recent</option>
-        <option value="name">Sort: Name A–Z</option>
-        <option value="progress">Sort: Progress</option>
-      </select>
-    </div>
+    <button type="button" class="subjects-sort-toggle" id="subjectSort"
+      data-sort="recent" aria-label="Sort subjects: Recent" title="Sort: Recent">
+      <i class="fas fa-clock" aria-hidden="true"></i>
+    </button>
     <button type="button" class="subjects-view-toggle" id="subjectViewToggle"
       aria-label="Switch to list view" aria-pressed="false" title="Switch to list view">
       <i class="fas fa-list" aria-hidden="true"></i>
@@ -226,11 +223,6 @@ include __DIR__ . '/../includes/sidebar.php';
       </div>
     </article>
     <?php endforeach;?>
-
-    <button class="subject-add-card" type="button" data-open-subject-modal>
-      <span class="subject-add-icon"><i class="fas fa-plus" aria-hidden="true"></i></span>
-      <span>Add subject</span>
-    </button>
   </div>
   <p class="subjects-no-results" id="subjectsNoResults" <?=empty($subjects)?'':'hidden'?>>
     <?=empty($subjects)?'No subjects yet. Add your first subject to get started.':'No subjects match your search.'?>
@@ -410,6 +402,20 @@ const subjectSearch=document.getElementById('subjectSearch');
 const subjectSort=document.getElementById('subjectSort');
 const subjectNoResults=document.getElementById('subjectsNoResults');
 const subjectViewToggle=document.getElementById('subjectViewToggle');
+const subjectSortModes=[
+  {value:'recent',label:'Recent',icon:'fa-clock'},
+  {value:'name',label:'Name A-Z',icon:'fa-sort-alpha-down'},
+  {value:'progress',label:'Progress',icon:'fa-chart-line'}
+];
+subjectSort.addEventListener('click',()=>{
+  const current=subjectSortModes.findIndex(mode=>mode.value===subjectSort.dataset.sort);
+  const next=subjectSortModes[(current+1)%subjectSortModes.length];
+  subjectSort.dataset.sort=next.value;
+  subjectSort.setAttribute('aria-label','Sort subjects: '+next.label);
+  subjectSort.title='Sort: '+next.label;
+  subjectSort.querySelector('i').className='fas '+next.icon;
+  updateSubjectCards();
+});
 subjectViewToggle.addEventListener('click',()=>{
   const isListView=subjectGrid.classList.toggle('is-list-view');
   const nextView=isListView?'grid':'list';
@@ -423,15 +429,14 @@ function updateSubjectCards(){
   const query=subjectSearch.value.trim().toLocaleLowerCase();
   cards.forEach(card=>{card.hidden=!card.dataset.name.includes(query);});
   cards.sort((a,b)=>{
-    if(subjectSort.value==='name')return a.dataset.name.localeCompare(b.dataset.name);
-    if(subjectSort.value==='progress')return Number(b.dataset.progress)-Number(a.dataset.progress);
+    if(subjectSort.dataset.sort==='name')return a.dataset.name.localeCompare(b.dataset.name);
+    if(subjectSort.dataset.sort==='progress')return Number(b.dataset.progress)-Number(a.dataset.progress);
     return Number(b.dataset.created)-Number(a.dataset.created);
-  }).forEach(card=>subjectGrid.insertBefore(card,subjectGrid.querySelector('.subject-add-card')));
+  }).forEach(card=>subjectGrid.appendChild(card));
   subjectNoResults.hidden=cards.some(card=>!card.hidden)||(!query&&cards.length===0);
   subjectNoResults.textContent=query?'No subjects match your search.':'No subjects yet. Add your first subject to get started.';
 }
 subjectSearch.addEventListener('input',updateSubjectCards);
-subjectSort.addEventListener('change',updateSubjectCards);
 const addSubjectModal=document.getElementById('addSubjectModal');
 document.querySelectorAll('[data-open-subject-modal]').forEach(button=>{
   button.addEventListener('click',()=>addSubjectModal.classList.add('open'));
@@ -442,7 +447,10 @@ addSubjectModal.addEventListener('click',event=>{
 });
 if(new URLSearchParams(window.location.search).has('added')){
   subjectSearch.value='';
-  subjectSort.value='recent';
+  subjectSort.dataset.sort='recent';
+  subjectSort.setAttribute('aria-label','Sort subjects: Recent');
+  subjectSort.title='Sort: Recent';
+  subjectSort.querySelector('i').className='fas fa-clock';
   updateSubjectCards();
 }
 </script>

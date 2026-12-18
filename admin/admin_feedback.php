@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/admin_helpers.php';
 require __DIR__ . '/../includes/feedback_helpers.php';
@@ -48,7 +48,7 @@ $pageUrl = static function (int $targetPage) use ($paginationFilters): string {
     return 'admin_feedback.php?' . http_build_query($paginationFilters + ['page' => $targetPage]);
 };
 
-$pageTitle = 'Feedback – StudiMate Admin';
+$pageTitle = 'Feedback | StudiMate Admin';
 $topbarTitle = 'Feedback';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/admin_sidebar.php';
@@ -160,11 +160,11 @@ include __DIR__ . '/../includes/admin_sidebar.php';
                 </details>
               </td>
               <td data-label="Category"><span class="feedback-category-badge <?=$categoryClass?>"><?=htmlspecialchars(FEEDBACK_CATEGORIES[$item['category']] ?? 'Other', ENT_QUOTES, 'UTF-8')?></span></td>
-              <td data-label="Related subject"><?=htmlspecialchars($item['related_subject'] ?: '—', ENT_QUOTES, 'UTF-8')?></td>
+              <td data-label="Related subject"><?=htmlspecialchars($item['related_subject'] ?: 'â€”', ENT_QUOTES, 'UTF-8')?></td>
               <td data-label="Rating">
                 <?php if ($item['rating'] !== null):?>
                 <span class="feedback-rating" aria-label="<?=(int)$item['rating']?> out of 5 stars"><i class="fas fa-star" aria-hidden="true"></i> <?=(int)$item['rating']?>/5</span>
-                <?php else:?>—<?php endif;?>
+                <?php else:?>â€”<?php endif;?>
               </td>
               <td data-label="Date"><?=htmlspecialchars(date('M j, Y', strtotime($item['created_at'])), ENT_QUOTES, 'UTF-8')?></td>
               <td data-label="Status"><span class="feedback-status <?=$statusClass?>"><?=htmlspecialchars(FEEDBACK_STATUSES[$item['status']] ?? 'New', ENT_QUOTES, 'UTF-8')?></span></td>
@@ -201,7 +201,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       </div>
 
       <div class="feedback-pagination">
-        <span><?=number_format($result['pagination']['total'])?> submission<?=$result['pagination']['total'] === 1 ? '' : 's'?> · page <?=$page?> of <?=$pages?></span>
+        <span><?=number_format($result['pagination']['total'])?> submission<?=$result['pagination']['total'] === 1 ? '' : 's'?> Â· page <?=$page?> of <?=$pages?></span>
         <div>
           <?php if ($page > 1):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($page - 1), ENT_QUOTES, 'UTF-8')?>">Previous</a><?php endif;?>
           <?php if ($page < $pages):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($page + 1), ENT_QUOTES, 'UTF-8')?>">Next</a><?php endif;?>

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <style>
+      .title { font-family: "Segoe UI", Arial, sans-serif; font-size: 20px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: "Segoe UI", Arial, sans-serif; font-size: 12.5px; fill: #475569; }
+      .box-title { font-family: "Segoe UI", Arial, sans-serif; font-size: 13.5px; font-weight: 700; fill: #0f172a; }
+      .box-sub { font-family: "Segoe UI", Arial, sans-serif; font-size: 11.5px; fill: #334155; }
+      .edge-lbl { font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; font-weight: 600; fill: #1e293b; }
+      .erd-hdr { font-family: "Segoe UI", Arial, sans-serif; font-size: 12.5px; font-weight: 700; fill: #ffffff; }
+      .erd-col { font-family: "Consolas", "Segoe UI", monospace; font-size: 10.5px; fill: #1e293b; }
+      .erd-pk { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.5px; font-weight: 700; fill: #b45309; }
+      .erd-fk { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.5px; font-weight: 700; fill: #1d4ed8; }
+      .legend { font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; fill: #334155; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+    </marker>
+    <marker id="open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#475569" stroke-width="1.5"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="720" fill="#ffffff"/>
+  <text x="640" y="34" text-anchor="middle" class="title">Context Diagram (Level 0) of StudiMate</text>
+
+<text x="640" y="56" text-anchor="middle" class="subtitle">System boundary, external entities, and primary data flows (PLMun Fourth-Year/Graduating Students)</text>
+<rect x="470" y="265" width="340" height="175" rx="24" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="640.0" y="289" text-anchor="middle" class="box-title">0. STUDIMATE</text>
+  <text x="640.0" y="307" text-anchor="middle" class="box-sub">Web-Based AI-Powered</text>
+  <text x="640.0" y="322" text-anchor="middle" class="box-sub">Study Support System</text>
+  <text x="640.0" y="337" text-anchor="middle" class="box-sub">(PHP / MySQL / Microlearning /</text>
+  <text x="640.0" y="352" text-anchor="middle" class="box-sub">Rule-Based Spaced Repetition)</text>
+<rect x="45" y="290" width="210" height="125" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="150.0" y="314" text-anchor="middle" class="box-title">STUDENT</text>
+  <text x="150.0" y="332" text-anchor="middle" class="box-sub">PLMun 4th-Year /</text>
+  <text x="150.0" y="347" text-anchor="middle" class="box-sub">Graduating Board</text>
+  <text x="150.0" y="362" text-anchor="middle" class="box-sub">Exam Taker</text>
+<rect x="520" y="80" width="240" height="85" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="640.0" y="104" text-anchor="middle" class="box-title">ADMINISTRATOR</text>
+  <text x="640.0" y="122" text-anchor="middle" class="box-sub">Platform Monitoring &amp;</text>
+  <text x="640.0" y="137" text-anchor="middle" class="box-sub">Account Management</text>
+<rect x="1010" y="210" width="225" height="100" rx="4" fill="#f0fdf4" stroke="#15803d" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="1122.5" y="234" text-anchor="middle" class="box-title">GOOGLE GEMINI API</text>
+  <text x="1122.5" y="252" text-anchor="middle" class="box-sub">External Generative</text>
+  <text x="1122.5" y="267" text-anchor="middle" class="box-sub">AI Service (HTTPS/REST)</text>
+<rect x="1010" y="415" width="225" height="100" rx="4" fill="#fffbeb" stroke="#b45309" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="1122.5" y="439" text-anchor="middle" class="box-title">SMTP EMAIL SERVICE</text>
+  <text x="1122.5" y="457" text-anchor="middle" class="box-sub">PHPMailer Outbound</text>
+  <text x="1122.5" y="472" text-anchor="middle" class="box-sub">Notification Server</text>
+<path d="M 255 322 L 470 322" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+<rect x="258.0" y="276.0" width="208" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="362" y="291.0" text-anchor="middle" class="edge-lbl">Account, subject folders,</text>
+  <text x="362" y="305.0" text-anchor="middle" class="edge-lbl">lesson files/text, quiz answers</text>
+<path d="M 470 385 L 255 385" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#arrow-teal)"/>
+<rect x="239.5" y="396.0" width="245" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="362" y="411.0" text-anchor="middle" class="edge-lbl">Study tools, microlearning,</text>
+  <text x="362" y="425.0" text-anchor="middle" class="edge-lbl">schedules, recommendations, analytics</text>
+<path d="M 595 165 L 595 265" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+<rect x="413.0" y="197.0" width="164" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="495" y="212.0" text-anchor="middle" class="edge-lbl">User management,</text>
+  <text x="495" y="226.0" text-anchor="middle" class="edge-lbl">health &amp; report requests</text>
+<path d="M 685 265 L 685 165" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#arrow-teal)"/>
+<rect x="688.0" y="197.0" width="214" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="795" y="212.0" text-anchor="middle" class="edge-lbl">Aggregate totals, 30-day trends,</text>
+  <text x="795" y="226.0" text-anchor="middle" class="edge-lbl">system health, activity logs</text>
+<path d="M 810 300 L 1010 245" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+<rect x="844.5" y="222.0" width="127" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="908" y="237.0" text-anchor="middle" class="edge-lbl">Lesson text +</text>
+  <text x="908" y="251.0" text-anchor="middle" class="edge-lbl">structured prompts</text>
+<path d="M 1010 282 L 810 336" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#arrow-teal)"/>
+<rect x="814.0" y="324.0" width="202" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="915" y="339.0" text-anchor="middle" class="edge-lbl">Explanations, 15-item quizzes,</text>
+  <text x="915" y="353.0" text-anchor="middle" class="edge-lbl">15 flashcards, micro units</text>
+<path d="M 810 390 L 1010 448" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+<rect x="831.0" y="378.0" width="158" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="910" y="393.0" text-anchor="middle" class="edge-lbl">Due-review reminder</text>
+  <text x="910" y="407.0" text-anchor="middle" class="edge-lbl">&amp; password-reset emails</text>
+<path d="M 1010 485 L 810 422" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#arrow-teal)"/>
+<rect x="841.5" y="470.0" width="127" height="36" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="905" y="485.0" text-anchor="middle" class="edge-lbl">Email delivery</text>
+  <text x="905" y="499.0" text-anchor="middle" class="edge-lbl">status / error log</text>
+<rect x="45" y="585" width="500" height="95" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="295.0" y="609" text-anchor="middle" class="box-title">Notation Legend (Yourdon / Gane-Sarson)</text>
+  <text x="295.0" y="627" text-anchor="middle" class="box-sub">Rectangle = External Entity   |   Rounded Box = System Process (0)</text>
+  <text x="295.0" y="642" text-anchor="middle" class="box-sub">Blue Arrow = Request / Input Flow   |   Teal Arrow = Output / Response Flow</text>
+</svg>

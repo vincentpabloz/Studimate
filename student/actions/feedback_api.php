@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__, 2) . '/includes/session_bootstrap.php';
 require __DIR__ . '/../../config/db.php';
 require __DIR__ . '/../../includes/feedback_helpers.php';
 

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/content_helpers.php';
@@ -74,8 +74,8 @@ $AI_MODEL=getenv('GEMINI_MODEL')?:($_ENV['GEMINI_MODEL']??'')?:'gemini-3.5-flash
 function callGemini(string $system,string $user,string $apiKey,?string &$error=null,?int &$httpStatus=null):?string{
   global $AI_MODEL;
   $error=null;
-  if(!$apiKey){$error='AI is not configured. Add GEMINI_API_KEY to the .env file.';return null;}
-  if(!function_exists('curl_init')){$error='PHP cURL is not enabled. Enable the cURL extension and restart Apache.';return null;}
+  if(!$apiKey){$error='Study material generation is unavailable right now. Please contact the administrator.';return null;}
+  if(!function_exists('curl_init')){$error='Study material generation is unavailable right now. Please try again later.';return null;}
   $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($AI_MODEL).':generateContent';
   $ch=curl_init($url);
   curl_setopt_array($ch,[
@@ -136,17 +136,18 @@ function callAiBackup(string $system,string $user,?string $jsonType,bool &$attem
 function parseGeminiResponse($res,int $status,string $curlError,?string &$error=null):?string{
   $error=null;
   if($res===false){
-    $error=str_contains(strtolower($curlError),'resolve host')?'The server cannot resolve the Gemini API. Check the server DNS and internet connection.':'Could not connect to the Gemini API. Check the server network and TLS configuration.';
+    error_log('Gemini request connection failure: '.trim($curlError));
+    $error='We could not connect to the study service. Please check your internet connection and try again.';
     return null;
   }
   $data=json_decode($res,true);
   if($status<200||$status>=300){
+    error_log('Gemini request failed with HTTP '.$status);
     $error=match($status){
-      400,401,403=>'Gemini rejected the request. Check GEMINI_API_KEY and GEMINI_MODEL in .env.',
-      404=>'Gemini model not found. Check GEMINI_MODEL in .env.',
-      429=>'Gemini quota or rate limit reached. Wait a moment and try again.',
-      500,502,503=>'Gemini is temporarily unavailable. Try again shortly.',
-      default=>'Gemini request failed with HTTP '.$status.'.',
+      400,401,403,404=>'Study material generation is unavailable right now. Please contact the administrator.',
+      429=>'The study service is busy or has reached its usage limit. Please try again later.',
+      500,502,503=>'The study service is temporarily unavailable. Please try again shortly.',
+      default=>'Study material generation could not be completed. Please try again.',
     };
     return null;
   }
@@ -154,7 +155,7 @@ function parseGeminiResponse($res,int $status,string $curlError,?string &$error=
   foreach(($data['candidates'][0]['content']['parts']??[]) as $part){
     if(is_string($part['text']??null))$text.=$part['text'];
   }
-  if(trim($text)===''){$error='Gemini returned an empty response. Try again.';return null;}
+  if(trim($text)===''){$error='The study service did not return usable study materials. Please try again.';return null;}
   return trim($text);
 }
 
@@ -222,7 +223,7 @@ function callGeminiBatch(array $requests,string $apiKey):array{
   $results=[];
   foreach($handles as $key=>$handle){
     if($multiStatus!==CURLM_OK){
-      $error='Could not complete Gemini requests: '.curl_multi_strerror($multiStatus).'.';
+      $error='The study service could not complete the request. Please try again.';
       $results[$key]=['content'=>null,'error'=>$error];
       curl_multi_remove_handle($multi,$handle);
       curl_close($handle);
@@ -358,7 +359,7 @@ function generateLessonOutput(string $type,string $text,string $token,int $n,boo
       $fallbackAttempted=false;
       $response=callAiBackup($system,$user,$type,$fallbackAttempted);
       if($response===null&&$fallbackAttempted){
-        $error='AI providers are temporarily unavailable. Try again shortly.';
+        $error='The study service is temporarily unavailable. Please try again shortly.';
         return null;
       }
     }
@@ -382,14 +383,14 @@ function generateLessonOutput(string $type,string $text,string $token,int $n,boo
       if($validated!==null)return $validated;
     }
     if($fallbackAttempted){
-      $error='AI providers returned invalid study content. Please try again.';
+      $error='The study materials could not be verified. Please try generating them again.';
       return null;
     }
     if($attempt===0){
       $user.="\n\nYour previous response failed validation: ".$validationError." Return a corrected JSON response, with no markdown or extra text.";
     }
   }
-  $error='Gemini returned invalid study content after one retry. Please try again.';
+  $error='The study materials could not be verified. Please try generating them again.';
   return null;
 }
 
@@ -419,10 +420,10 @@ function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $typ
       $wordCount=count($words);
     }
   }
-  $maximum=$type==='quiz'?15:($type==='flashcard'?8:0);
-  $capacity=$type==='explanation'?0:effectiveItemCount($text,$maximum);
-  $count=$type==='explanation'?0:($autoQuiz?max(1,$capacity):$maximum);
-  $countError=$type!=='explanation'&&!$autoQuiz&&$maximum>$capacity
+  $requestedMaximum=$type==='explanation'?0:min(25,$maximum);
+  $capacity=$type==='explanation'?0:effectiveItemCount($text,25);
+  $count=$type==='explanation'?0:($autoQuiz?max(1,$capacity):$requestedMaximum);
+  $countError=$type!=='explanation'&&!$autoQuiz&&$requestedMaximum>$capacity
     ?'This lesson can support about '.$capacity.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.'
     :null;
   return[
@@ -434,7 +435,7 @@ function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $typ
     'n'=>$count,
     'capacity'=>$capacity,
     'count_error'=>$countError,
-    'generation_key'=>studyGenerationKey($type,$count,$allowExtended,$maximum,$countMode),
+    'generation_key'=>studyGenerationKey($type,$count,$allowExtended,$requestedMaximum,$countMode),
   ];
 }
 
@@ -481,7 +482,7 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
     $reuseInfo=null;
     $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode,$reuseInfo);
     if($content===null){
-      if(!$token)return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
+      if(!$token)return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>'Study material generation is unavailable right now. Please contact the administrator.'];
       $materialOptions=[
         'source_hash'=>(string)$lesson['content_hash'],
         'source_version'=>(int)$lesson['version'],
@@ -507,7 +508,7 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
           $generationError=null;
           $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError,$countMode);
           if($content===null){
-            $reason=$generationError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
+            $reason=$generationError??'Study materials could not be generated. Please try again or contact the administrator.';
             return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$reason];
           }
           courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions,$content);
@@ -575,7 +576,7 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
       continue;
     }
     if(!$token){
-      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
+      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'Study material generation is unavailable right now. Please contact the administrator.'];
       continue;
     }
 
@@ -628,13 +629,13 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
     $response=$responses[$type]['content']??null;
     if($response===null){
       if((int)($responses[$type]['http_status']??0)===400){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$responses[$type]['error']??'Gemini rejected the request.'];
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$responses[$type]['error']??'Study material generation could not be completed. Please try again.'];
         continue;
       }
       $fallbackAttempted=false;
       $response=callAiBackup($data['system'],$data['user'],$type,$fallbackAttempted);
       if($response===null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$fallbackAttempted?'AI providers are temporarily unavailable. Try again shortly.':($responses[$type]['error']??'Gemini returned an empty response. Try again.')];
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$fallbackAttempted?'The study service is temporarily unavailable. Please try again shortly.':($responses[$type]['error']??'The study service did not return usable study materials. Please try again.')];
         continue;
       }
     }
@@ -648,7 +649,7 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
         $validated=validateStudyOutput($type,$fallback,(int)$data['source']['n'],$allowExtended,$fallbackValidationError,(string)$data['source']['text']);
       }
       if($validated===null&&$fallbackAttempted){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'AI providers returned invalid study content. Please try again.'];
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'The study materials could not be verified. Please try generating them again.'];
         continue;
       }
     }
@@ -690,14 +691,14 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
     foreach($retryRequests as $type=>$request){
       $response=$retryResponses[$type]['content']??null;
       if($response===null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$retryResponses[$type]['error']??'Gemini returned an empty response. Try again.'];
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$retryResponses[$type]['error']??'The study service did not return usable study materials. Please try again.'];
         continue;
       }
       $data=$sourceData[$type];
       $validationError=null;
       $validated=validateStudyOutput($type,$response,(int)$data['source']['n'],$allowExtended,$validationError,(string)$data['source']['text']);
       if($validated===null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'Gemini returned invalid study content after one retry. Please try again.'];
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'The study materials could not be verified. Please try generating them again.'];
         continue;
       }
       $actualCount=itemCountOf($type,$validated);
@@ -741,7 +742,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
   $sourceText=null;
 
   foreach($normalTypes as $type){
-    if(($results[$type]['content']??null)!==null||($results[$type]['error']??'')!=='AI is not configured. Add GEMINI_API_KEY to the .env file.')continue;
+    if(($results[$type]['content']??null)!==null||!str_contains(($results[$type]['error']??''),'unavailable right now'))continue;
     $source=prepareLessonStudySource($pdo,$userId,$lesson,$type,(int)($wanted[$type]??0),$allowExtended,$countModes[$type]??'fixed');
     $minimumWords=($type!=='explanation'&&($countModes[$type]??'fixed')==='auto')?11:50;
     if($source['word_count']<$minimumWords||!empty($source['count_error']))continue;
@@ -790,7 +791,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
 
   if(!$missing)return $results;
   if(!$token){
-    foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>'AI is not configured. Add GEMINI_API_KEY to the .env file.'];
+    foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>'Study material generation is unavailable right now. Please contact the administrator.'];
     return $results;
   }
 
@@ -871,10 +872,10 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
   if($response===null&&$httpStatus!==400){
     $fallbackAttempted=false;
     $response=callAiBackup($system,$user,null,$fallbackAttempted);
-    if($response===null&&$fallbackAttempted)$providerError='AI providers are temporarily unavailable. Try again shortly.';
+    if($response===null&&$fallbackAttempted)$providerError='The study service is temporarily unavailable. Please try again shortly.';
   }
   if($response===null){
-    $message=$providerError??'AI could not generate content. Check GEMINI_API_KEY and provider availability.';
+    $message=$providerError??'Study materials could not be generated. Please try again or contact the administrator.';
     foreach($missing as $type)$results[$type]=['content'=>null,'cached'=>false,'error'=>$message];
     return $results;
   }
@@ -1130,7 +1131,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $microlearningStatus='Saved units reused';
             $wasCached=true;
           }elseif(!$AI_KEY){
-            $outputErrors['microlearning']='AI is not configured. Add GEMINI_API_KEY to the .env file.';
+            $outputErrors['microlearning']='Study material generation is unavailable right now. Please contact the administrator.';
           }else{
             $generationError=null;
             $materialResult=getOrGenerateMaterial(
@@ -1238,7 +1239,7 @@ foreach($outputLabels as $type=>$label){
   if(in_array($type,$selectedTypes,true))$selectedOutputLabels[]=$label;
 }
 
-$pageTitle=$isLessonGenerationPage?'Creating study materials – StudiMate':'AI Tools – StudiMate';
+$pageTitle=$isLessonGenerationPage?'Creating study materials | StudiMate':'AI Tools | StudiMate';
 $topbarTitle=$isLessonGenerationPage?'Creating study materials':'AI Tools';
 $topbarDescription=$isLessonGenerationPage?'':'Turn a lesson into a summary, Microlearning units, a quiz, or flashcards.';
 include __DIR__ . '/../includes/header.php';
@@ -1366,7 +1367,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <?php foreach(['explanation'=>['Summary','fa-file-alt'],'quiz'=>['Quiz','fa-question-circle'],'flashcard'=>['Flashcards','fa-clone']] as $type=>$meta):
         if(!in_array($type,$selectedTypes,true)&&!isset($outputErrors[$type])&&!isset($pendingSaveTypes[$type]))continue;
         $itemCount=$type==='quiz'?count($quizQs):($type==='flashcard'?count($flashcards):0);
-        $itemLabel=$itemCount?' · '.$itemCount.' '.($type==='quiz'?'questions':'cards'):'';
+        $itemLabel=$itemCount?' Â· '.$itemCount.' '.($type==='quiz'?'questions':'cards'):'';
         $isPending=isset($pendingSaveTypes[$type]);
         $isSaved=isset($outputResults[$type])&&!$isPending;
       ?>
@@ -1376,7 +1377,7 @@ include __DIR__ . '/../includes/sidebar.php';
           <?php if(isset($outputErrors[$type])):?>
           <div class="text-sm" style="color:var(--danger)"><?=htmlspecialchars($outputErrors[$type])?></div>
           <?php elseif($isPending):?>
-          <div class="text-sm text-muted">Generated<?=htmlspecialchars($itemLabel)?> · not saved yet</div>
+          <div class="text-sm text-muted">Generated<?=htmlspecialchars($itemLabel)?> Â· not saved yet</div>
           <?php elseif($isSaved):?>
           <div class="text-sm text-muted">Saved<?=htmlspecialchars($itemLabel)?></div>
           <?php else:?>

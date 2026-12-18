@@ -1,5 +1,5 @@
-﻿<?php
-session_start();
+<?php
+require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/page_layout.php';
