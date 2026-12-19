@@ -222,6 +222,42 @@
 .landing-terms .landing-eyebrow{margin-bottom:10px}
 .landing-terms h2{margin-bottom:14px;color:#17203B;font-size:1.8rem;letter-spacing:-.04em}
 .landing-terms p{margin-top:10px;color:#59677F;font-size:.83rem;line-height:1.85}
+.landing-error-main{
+  min-height:calc(100vh - 139px);min-height:calc(100dvh - 139px);
+  padding:56px 24px;display:grid;place-items:center;
+  background:radial-gradient(ellipse at 50% 35%,rgba(222,221,255,.82),transparent 42%),
+    linear-gradient(120deg,#FEFEFF 0%,#F5F6FF 100%);
+}
+.landing-error-card{
+  width:min(600px,100%);padding:clamp(28px,6vw,58px);
+  border:1px solid rgba(202,204,245,.85);border-radius:20px;
+  background:rgba(255,255,255,.88);box-shadow:0 22px 65px rgba(54,47,122,.1);
+  text-align:center;
+}
+.landing-error-art{
+  position:relative;width:170px;height:150px;margin:0 auto 22px;
+  display:grid;place-items:center;color:#6541E8;
+}
+.landing-error-art>i{
+  z-index:1;width:70px;height:70px;display:grid;place-items:center;
+  border:1px solid #E3DEFF;border-radius:22px;background:#F1EEFF;
+  box-shadow:0 12px 30px rgba(101,65,232,.16);font-size:1.7rem;
+}
+.landing-error-code{
+  position:absolute;right:4px;bottom:12px;padding:5px 9px;
+  border:1px solid #E4E0FA;border-radius:8px;background:#fff;
+  color:#6541E8;font-size:.7rem;font-weight:800;letter-spacing:.08em;
+}
+.landing-error-orbit{position:absolute;border:1px solid rgba(101,65,232,.15);border-radius:50%}
+.landing-error-orbit-one{inset:7px 19px}
+.landing-error-orbit-two{inset:22px 2px}
+.landing-error-card .landing-eyebrow{justify-content:center}
+.landing-error-card h1{
+  margin:12px 0;color:#18213C;font-size:clamp(1.9rem,5vw,2.7rem);
+  line-height:1.12;letter-spacing:-.05em;
+}
+.landing-error-copy{max-width:430px;margin:0 auto 24px;color:#59677F;font-size:.9rem;line-height:1.8}
+.landing-error-card .landing-button{min-height:44px}
 .landing-footer{
   min-height:67px;padding:14px max(24px,calc((100% - 1120px)/2));
   display:flex;align-items:center;justify-content:space-between;gap:15px;
@@ -262,6 +298,13 @@
 :root[data-theme="dark"] .landing-terms{background:#15182D}
 :root[data-theme="dark"] .landing-terms h2{color:#E8EAF6}
 :root[data-theme="dark"] .landing-terms p{color:#B9BED3}
+:root[data-theme="dark"] .landing-error-main{background:radial-gradient(ellipse at 50% 35%,rgba(90,72,178,.3),transparent 42%),linear-gradient(120deg,#13172D,#1A1D35)}
+:root[data-theme="dark"] .landing-error-card{background:rgba(26,29,52,.94);border-color:#47446F}
+:root[data-theme="dark"] .landing-error-art{color:#B5A7FF}
+:root[data-theme="dark"] .landing-error-art>i{background:#292444;border-color:#49416F}
+:root[data-theme="dark"] .landing-error-code{background:#1E213B;border-color:#49416F;color:#C9BEFF}
+:root[data-theme="dark"] .landing-error-card h1{color:#E8EAF6}
+:root[data-theme="dark"] .landing-error-copy{color:#B9BED3}
 :root[data-theme="dark"] .landing-footer{background:#111426;border-color:#30334F}
 :root[data-theme="dark"] .landing-footer .landing-footer-brand{color:#E0E2F2}
 @media(max-width:900px){

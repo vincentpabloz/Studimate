@@ -39,7 +39,7 @@ $today=date('Y-m-d');
 
 $pageTitle='Schedule | StudiMate';
 $topbarTitle='Schedule';
-$topbarDescription='See your upcoming reviews and plan your study sessions.';
+$topbarDescription='Plan study sessions around your upcoming reviews.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>

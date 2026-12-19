@@ -110,7 +110,7 @@ $newSubjectId=isset($_GET['added'])?(int)$_GET['added']:0;
 
 $pageTitle='Subjects - StudiMate';
 $topbarTitle='StudiMate';
-$topbarDescription='Organize your subjects and choose one to continue studying.';
+$topbarDescription='Keep your subjects, lessons, and study materials organized in one place.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>

@@ -134,7 +134,7 @@ if ($schedule->rowCount() === 0) {
 }
 
 if ($percentage < 60) {
-    $reason = $percentage < 40 ? 'Low quiz score â€“ urgent review needed' : 'Below target â€“ needs review';
+    $reason = $percentage < 40 ? 'Low quiz score – urgent review needed' : 'Below target – needs review';
     $recommendation = $pdo->prepare('
         INSERT INTO recommendations (user_id,lesson_id,reason,priority) VALUES (?,?,?,?)
         ON DUPLICATE KEY UPDATE reason=VALUES(reason),priority=VALUES(priority),created_at=NOW()

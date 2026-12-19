@@ -52,7 +52,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 
 $pageTitle='Settings | StudiMate';
 $topbarTitle='Settings';
-$topbarDescription='Manage your appearance, notifications, and password.';
+$topbarDescription='Manage your account, appearance, notifications, and password.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -107,7 +107,7 @@ include __DIR__ . '/../includes/sidebar.php';
             <span class="profile-tutorial-step-number" aria-hidden="true">3</span>
             <div>
               <h3>Open saved study materials</h3>
-              <p>From the subjectâ€™s lesson list, select <strong>Study</strong> beside a lesson. Use the tabs to view its saved Summary, Quiz, and Flashcards. In the <strong>Microlearning</strong> tab, choose <strong>Open Microlearning</strong> to open saved units. This only opens existing units; it does not generate new ones.</p>
+              <p>From the subject’s lesson list, select <strong>Study</strong> beside a lesson. Use the tabs to view its saved Summary, Quiz, and Flashcards. In the <strong>Microlearning</strong> tab, choose <strong>Open Microlearning</strong> to open saved units. This only opens existing units; it does not generate new ones.</p>
             </div>
           </li>
           <li class="profile-tutorial-choice-step">
@@ -117,7 +117,7 @@ include __DIR__ . '/../includes/sidebar.php';
               <div class="profile-tutorial-paths">
                 <section class="profile-tutorial-path">
                   <h4><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Generate study tools</h4>
-                  <p>Open <strong>AI Tools</strong>, select a lesson, choose one or more outputs â€” <strong>Summary</strong>, <strong>Microlearning</strong>, <strong>Quiz</strong>, or <strong>Flashcards</strong> â€” then select <strong>Generate</strong>.</p>
+                  <p>Open <strong>AI Tools</strong>, select a lesson, choose one or more outputs — <strong>Summary</strong>, <strong>Microlearning</strong>, <strong>Quiz</strong>, or <strong>Flashcards</strong> — then select <strong>Generate</strong>.</p>
                   <p>Microlearning units save automatically. For a Summary, Quiz, or Flashcards, select <strong>Save to Subject</strong> to keep the generated output with the lesson, then open it from the Study page.</p>
                 </section>
               </div>

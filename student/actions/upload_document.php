@@ -238,7 +238,7 @@ try {
     }
 
     $_SESSION['upload_success'] = $existingLesson
-        ? 'Document saved separately and linked to existing lesson â€œ' . $existingLesson['title'] . 'â€.'
+        ? 'Document saved separately and linked to existing lesson “' . $existingLesson['title'] . '”.'
         : ($typedText !== ''
             ? 'Document text and your lesson notes were combined and saved as one lesson.'
             : 'Document extracted and saved as a lesson. Choose an output when you are ready');

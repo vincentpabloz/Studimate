@@ -234,7 +234,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <div class="alert alert-success mb-4"><i class="fas fa-check-circle"></i><?=htmlspecialchars($success)?></div>
   <?php if($reusedLesson):?>
   <a class="btn btn-accent-outline btn-sm mb-4" href="study.php?lesson_id=<?=(int)$reusedLesson['id']?>&tab=explanation">
-    Open <?=htmlspecialchars($reusedLesson['title'])?><?=htmlspecialchars($reusedLesson['subject_name']!==$sub['subject_name']?' Â· '.$reusedLesson['subject_name']:'')?>
+    Open <?=htmlspecialchars($reusedLesson['title'])?><?=htmlspecialchars($reusedLesson['subject_name']!==$sub['subject_name']?' · '.$reusedLesson['subject_name']:'')?>
   </a>
   <?php endif;?>
   <?php endif;?>
@@ -374,7 +374,7 @@ renderModulePageLayout([
             <div id="lessonDropZone" class="lesson-drop-zone" tabindex="0" role="button" aria-controls="lessonMaterial" aria-label="Choose a study material file or drag and drop it here">
               <i class="fas fa-cloud-upload-alt lesson-drop-icon"></i>
               <div id="lessonFilePrompt">Drag and drop a file here, or <span style="color:var(--primary);font-weight:600;text-decoration:underline">browse files</span></div>
-              <div style="font-size:0.72rem;color:var(--text-light);margin-top:5px">PDF, DOCX, PPT, or PPTX Â· up to 20 MB</div>
+              <div style="font-size:0.72rem;color:var(--text-light);margin-top:5px">PDF, DOCX, PPT, or PPTX · up to 20 MB</div>
               <div id="lessonFileName" aria-live="polite" style="font-size:0.78rem;font-weight:600;margin-top:8px"></div>
             </div>
             <input id="lessonMaterial" type="file" name="material" accept=".pdf,.docx,.ppt,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" style="display:none">

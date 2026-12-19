@@ -72,7 +72,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
             </td>
             <td class="r-block" data-label="Affected account" style="<?=$td?>">
               <?php if($r['target']):?><strong><?=htmlspecialchars($r['target']['name'])?></strong><?=$r['target']['email']!==''?'<br><span class="text-muted">'.htmlspecialchars($r['target']['email']).'</span>':''?>
-              <?php else:?><span class="text-muted">â€“</span><?php endif;?>
+              <?php else:?><span class="text-muted">–</span><?php endif;?>
             </td>
           </tr>
         <?php endforeach;?>
@@ -81,7 +81,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:0.82rem">
-        <span class="text-muted"><?=$log['total']?> action<?=$log['total']===1?'':'s'?> Â· page <?=$log['page']?> of <?=$log['pages']?></span>
+        <span class="text-muted"><?=$log['total']?> action<?=$log['total']===1?'':'s'?> · page <?=$log['page']?> of <?=$log['pages']?></span>
         <span>
           <?php if($log['page']>1):?><a href="admin_activity.php?page=<?=$log['page']-1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Previous</a><?php endif;?>
           <?php if($log['page']<$log['pages']):?><a href="admin_activity.php?page=<?=$log['page']+1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Next</a><?php endif;?>

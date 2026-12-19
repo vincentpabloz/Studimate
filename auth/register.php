@@ -89,7 +89,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <div class="form-group">
             <label>Password</label>
             <div style="position:relative">
-              <input type="password" name="password" id="pw" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+              <input type="password" name="password" id="pw" class="form-control" placeholder="••••••••"
                      autocomplete="new-password" oninput="checkStrength(this)">
               <button type="button" onclick="togglePw('pw',this)"
                 style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
@@ -105,7 +105,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           <div class="form-group">
             <label>Confirm Password</label>
             <div style="position:relative">
-              <input type="password" name="confirm_password" id="pw2" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="new-password">
+              <input type="password" name="confirm_password" id="pw2" class="form-control" placeholder="••••••••" autocomplete="new-password">
               <button type="button" onclick="togglePw('pw2',this)"
                 style="position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-light);font-size:0.85rem">
                 <i class="fas fa-eye"></i>

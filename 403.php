@@ -7,9 +7,11 @@ $webBase = '';
 if ($docRoot !== '' && str_starts_with(strtolower($projectRoot), strtolower($docRoot))) {
     $webBase = rtrim(substr($projectRoot, strlen($docRoot)), '/');
 }
-$webBase = $webBase === '' ? '' : '/' . ltrim($webBase, '/');
-$assetBase = rtrim($webBase, '/') . '/assets';
-$homeUrl = rtrim($webBase, '/') . '/index.php';
+$webBase = $webBase === '' ? '' : '/' . trim($webBase, '/') . '/';
+$publicBase = $webBase;
+$assetBase = rtrim($webBase, '/');
+$homeUrl = $assetBase . '/index.php';
+$publicPage = 'forbidden';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -18,20 +20,33 @@ $homeUrl = rtrim($webBase, '/') . '/index.php';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
   <title>Access Forbidden - StudiMate</title>
-  <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/css/style.css">
-  <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/css/landing.css">
+  <script src="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/assets/js/theme.js"></script>
+  <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/assets/css/style.css">
+  <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/assets/css/landing.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
-<body>
-<main class="landing-terms">
-  <div class="landing-terms-inner" style="max-width:680px;text-align:center">
-    <p class="landing-eyebrow" style="color:#6B7280">403 ERROR</p>
-    <h1 style="font-size:3rem;margin:8px 0 12px">Access forbidden</h1>
-    <p>You do not have permission to view this resource, or this area is restricted.</p>
-    <p>If you think this is a mistake, check that you are signed in and that your account has the required access.</p>
-    <p style="margin-top:28px">
-      <a class="landing-button landing-button-primary" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>">Return to StudiMate</a>
-    </p>
-  </div>
+<body class="public-landing">
+<?php include __DIR__ . '/includes/public_header.php'; ?>
+<main class="landing-error-main">
+  <section class="landing-error-card" aria-labelledby="errorTitle">
+    <div class="landing-error-art" aria-hidden="true">
+      <span class="landing-error-orbit landing-error-orbit-one"></span>
+      <span class="landing-error-orbit landing-error-orbit-two"></span>
+      <i class="fas fa-lock"></i>
+      <span class="landing-error-code">403</span>
+    </div>
+    <p class="landing-eyebrow"><span></span> Access restricted</p>
+    <h1 id="errorTitle">This page is off limits</h1>
+    <p class="landing-error-copy">You do not have permission to view this resource. Check that you are signed in with an account that has access.</p>
+    <a class="landing-button landing-button-primary" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>">
+      <i class="fas fa-arrow-left" aria-hidden="true"></i> Return to StudiMate
+    </a>
+  </section>
 </main>
+<footer class="landing-footer">
+  <a class="landing-footer-brand" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>">StudiMate</a>
+  <span>Prepare with purpose. Make room for life.</span>
+  <span><a href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/privacy.php">Privacy Policy</a> &nbsp; <a href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>/terms.php">Terms &amp; Conditions</a></span>
+</footer>
 </body>
 </html>

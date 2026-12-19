@@ -76,9 +76,9 @@ if ($reset && $_SERVER['REQUEST_METHOD'] === 'POST') {
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
         <input type="hidden" name="token" value="<?= htmlspecialchars($token, ENT_QUOTES) ?>">
         <div class="form-group"><label>New password</label>
-          <input type="password" name="password" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="new-password" required></div>
+          <input type="password" name="password" class="form-control" placeholder="••••••••" autocomplete="new-password" required></div>
         <div class="form-group"><label>Confirm password</label>
-          <input type="password" name="confirm_password" class="form-control" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" autocomplete="new-password" required></div>
+          <input type="password" name="confirm_password" class="form-control" placeholder="••••••••" autocomplete="new-password" required></div>
         <button type="submit" class="btn btn-primary">Update password</button>
       </form>
     <?php endif; ?>

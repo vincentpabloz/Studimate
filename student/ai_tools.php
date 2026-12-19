@@ -1243,7 +1243,7 @@ foreach($outputLabels as $type=>$label){
 
 $pageTitle=$isLessonGenerationPage?'Creating study materials | StudiMate':'AI Tools | StudiMate';
 $topbarTitle=$isLessonGenerationPage?'Creating study materials':'AI Tools';
-$topbarDescription=$isLessonGenerationPage?'':'Turn a lesson into a summary, Microlearning units, a quiz, or flashcards.';
+$topbarDescription=$isLessonGenerationPage?'':'Create summaries, microlearning, quizzes, and flashcards from your lessons.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -1369,7 +1369,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <?php foreach(['explanation'=>['Summary','fa-file-alt'],'quiz'=>['Quiz','fa-question-circle'],'flashcard'=>['Flashcards','fa-clone']] as $type=>$meta):
         if(!in_array($type,$selectedTypes,true)&&!isset($outputErrors[$type])&&!isset($pendingSaveTypes[$type]))continue;
         $itemCount=$type==='quiz'?count($quizQs):($type==='flashcard'?count($flashcards):0);
-        $itemLabel=$itemCount?' Â· '.$itemCount.' '.($type==='quiz'?'questions':'cards'):'';
+        $itemLabel=$itemCount?' · '.$itemCount.' '.($type==='quiz'?'questions':'cards'):'';
         $isPending=isset($pendingSaveTypes[$type]);
         $isSaved=isset($outputResults[$type])&&!$isPending;
       ?>
@@ -1379,7 +1379,7 @@ include __DIR__ . '/../includes/sidebar.php';
           <?php if(isset($outputErrors[$type])):?>
           <div class="text-sm" style="color:var(--danger)"><?=htmlspecialchars($outputErrors[$type])?></div>
           <?php elseif($isPending):?>
-          <div class="text-sm text-muted">Generated<?=htmlspecialchars($itemLabel)?> Â· not saved yet</div>
+          <div class="text-sm text-muted">Generated<?=htmlspecialchars($itemLabel)?> · not saved yet</div>
           <?php elseif($isSaved):?>
           <div class="text-sm text-muted">Saved<?=htmlspecialchars($itemLabel)?></div>
           <?php else:?>

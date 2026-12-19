@@ -159,7 +159,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="card-header"><h3>Original lesson file</h3></div>
       <div class="card-body">
         <p class="text-sm"><?=htmlspecialchars($document['original_filename'])?></p>
-        <p class="text-sm text-muted">Uploaded <?=htmlspecialchars(date('M j, Y', strtotime($document['created_at'])))?> Â· <?=htmlspecialchars(strtoupper($document['file_type']))?></p>
+        <p class="text-sm text-muted">Uploaded <?=htmlspecialchars(date('M j, Y', strtotime($document['created_at'])))?> · <?=htmlspecialchars(strtoupper($document['file_type']))?></p>
         <a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="actions/download_document.php?id=<?=(int)$document['id']?>">
           <i class="fas fa-download"></i> Download original file
         </a>
@@ -187,7 +187,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="card-body" style="line-height:1.7;font-size:0.88rem;color:var(--text-dark)"><?=renderSummary($savedOutputs['explanation'])?></div>
     </div>
     <?php else: ?>
-    <div class="empty-state"><i class="fas fa-file-alt"></i><h4>No saved summary</h4><p>Generate a summary and use â€œSave to Subjectâ€ to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=explanation">Generate summary</a></div>
+    <div class="empty-state"><i class="fas fa-file-alt"></i><h4>No saved summary</h4><p>Generate a summary and use “Save to Subject” to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=explanation">Generate summary</a></div>
     <?php endif; ?>
   </section>
 
@@ -257,7 +257,7 @@ include __DIR__ . '/../includes/sidebar.php';
 
   <section id="study-panel-quiz" role="tabpanel" aria-labelledby="study-tab-quiz" style="<?=$activeTab === 'quiz' ? '' : 'display:none'?>">
     <?php if (!isset($savedOutputs['quiz'])): ?>
-    <div class="empty-state"><i class="fas fa-question-circle"></i><h4>No saved quiz</h4><p>Generate a quiz and use â€œSave to Subjectâ€ to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=quiz">Generate quiz</a></div>
+    <div class="empty-state"><i class="fas fa-question-circle"></i><h4>No saved quiz</h4><p>Generate a quiz and use “Save to Subject” to keep it with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=quiz">Generate quiz</a></div>
     <?php elseif (!$quizQuestions): ?>
     <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> The saved quiz format could not be read.</div>
       <?php elseif (count($quizQuestions) < 5): ?>
@@ -288,7 +288,7 @@ include __DIR__ . '/../includes/sidebar.php';
 
   <section id="study-panel-flashcard" role="tabpanel" aria-labelledby="study-tab-flashcard" style="<?=$activeTab === 'flashcard' ? '' : 'display:none'?>">
     <?php if (!isset($savedOutputs['flashcard'])): ?>
-    <div class="empty-state"><i class="fas fa-clone"></i><h4>No saved flashcards</h4><p>Generate flashcards and use â€œSave to Subjectâ€ to keep them with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=flashcard">Generate flashcards</a></div>
+    <div class="empty-state"><i class="fas fa-clone"></i><h4>No saved flashcards</h4><p>Generate flashcards and use “Save to Subject” to keep them with this lesson.</p><a class="btn btn-primary btn-pill btn-sm" style="width:auto" href="ai_tools.php?lesson_id=<?=$lessonId?>&amp;tab=flashcard">Generate flashcards</a></div>
     <?php elseif (!$flashcards): ?>
     <div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> The saved flashcards format could not be read.</div>
     <?php else: ?>
@@ -339,7 +339,7 @@ renderModulePageLayout([
     </header>
     <div class="modal-body study-modal-body">
       <div id="studyQuizMode" class="study-mode" hidden>
-        <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibilityâ€¦</div>
+        <div id="studyQuizLoading" class="study-status" role="status">Checking quiz retake eligibility…</div>
         <div id="studyQuizQuestion" hidden>
           <div class="study-question-card">
             <div class="study-question-meta">
@@ -390,7 +390,7 @@ renderModulePageLayout([
         </div>
         <button type="button" class="btn btn-outline btn-pill btn-sm study-report-button" data-study-report="flashcard">Report wrong</button>
         <span class="text-sm text-muted" id="studyFlashcardReportStatus" role="status" aria-live="polite"></span>
-        <p class="fc-hint">Recall the term, use hints if needed, or flip the card to check your answer Â· Use arrow keys to navigate</p>
+        <p class="fc-hint">Recall the term, use hints if needed, or flip the card to check your answer · Use arrow keys to navigate</p>
       </div>
     </div>
     <footer class="modal-footer study-modal-footer" id="studyModalFooter">

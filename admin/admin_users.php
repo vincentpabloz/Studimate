@@ -200,7 +200,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       </table>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:0.82rem">
-        <span class="text-muted"><?=$totalUsers?> account<?=$totalUsers===1?'':'s'?> Â· page <?=$page?> of <?=$pages?></span>
+        <span class="text-muted"><?=$totalUsers?> account<?=$totalUsers===1?'':'s'?> · page <?=$page?> of <?=$pages?></span>
         <span>
           <?php if($page>1):?><a href="admin_users.php?page=<?=$page-1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Previous</a><?php endif;?>
           <?php if($page<$pages):?><a href="admin_users.php?page=<?=$page+1?><?=$qs?>" class="btn btn-outline btn-sm" style="width:auto;text-decoration:none">Next</a><?php endif;?>

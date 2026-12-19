@@ -42,7 +42,7 @@ $displayName=!empty($u['nickname'])?$u['nickname']:$u['name'];
 $initial=strtoupper(substr($displayName,0,1));
 $pageTitle='Profile | StudiMate';
 $topbarTitle='Profile';
-$topbarDescription='Manage your personal details and major or program information.';
+$topbarDescription='Manage your personal details and study program information.';
 include __DIR__ . '/../includes/header.php';
 include __DIR__ . '/../includes/sidebar.php';
 ?>
@@ -58,7 +58,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <div class="profile-avatar-lg"><?=$initial?></div>
     <div>
       <div class="profile-name"><?=htmlspecialchars($displayName)?></div>
-      <div class="profile-sub"><?=htmlspecialchars((string)($u['major']??''),ENT_QUOTES,'UTF-8')?><?=(!empty($u['major'])&&!empty($u['university']))?' Â· ':''?><?=htmlspecialchars($u['university']??'',ENT_QUOTES,'UTF-8')?></div>
+      <div class="profile-sub"><?=htmlspecialchars((string)($u['major']??''),ENT_QUOTES,'UTF-8')?><?=(!empty($u['major'])&&!empty($u['university']))?' · ':''?><?=htmlspecialchars($u['university']??'',ENT_QUOTES,'UTF-8')?></div>
       <div class="profile-active">Active</div>
     </div>
   </div>

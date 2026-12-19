@@ -63,7 +63,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       <select name="lesson_id" class="form-control">
         <option value="0">All lessons</option>
         <?php foreach ($lessonOptions as $option):?>
-        <option value="<?=(int)$option['id']?>" <?=$lessonId === (int)$option['id'] ? 'selected' : ''?>><?=htmlspecialchars((string)$option['subject_name'] . ' â€” ' . (string)$option['title'], ENT_QUOTES, 'UTF-8')?></option>
+        <option value="<?=(int)$option['id']?>" <?=$lessonId === (int)$option['id'] ? 'selected' : ''?>><?=htmlspecialchars((string)$option['subject_name'] . ' — ' . (string)$option['title'], ENT_QUOTES, 'UTF-8')?></option>
         <?php endforeach;?>
       </select>
     </label>
@@ -75,9 +75,9 @@ include __DIR__ . '/../includes/admin_sidebar.php';
 
   <div class="admin-stats mb-4">
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['attempt_count']?></div><div class="analytics-stat-label">Attempts in range</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['first_to_second']===null?'â€”':$report['programs']['All programs']['improvement']['first_to_second'].' pts'?></div><div class="analytics-stat-label">1st to 2nd average change</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['first_to_latest']===null?'â€”':$report['programs']['All programs']['improvement']['first_to_latest'].' pts'?></div><div class="analytics-stat-label">1st to latest average change</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['improved_pct']===null?'â€”':$report['programs']['All programs']['improvement']['improved_pct'].'%'?></div><div class="analytics-stat-label">Students who improved</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['first_to_second']===null?'—':$report['programs']['All programs']['improvement']['first_to_second'].' pts'?></div><div class="analytics-stat-label">1st to 2nd average change</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['first_to_latest']===null?'—':$report['programs']['All programs']['improvement']['first_to_latest'].' pts'?></div><div class="analytics-stat-label">1st to latest average change</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['programs']['All programs']['improvement']['improved_pct']===null?'—':$report['programs']['All programs']['improvement']['improved_pct'].'%'?></div><div class="analytics-stat-label">Students who improved</div></div>
   </div>
 
   <section class="card mb-4">
@@ -97,9 +97,9 @@ include __DIR__ . '/../includes/admin_sidebar.php';
         <p class="text-sm text-muted">No repeated-attempt data yet.</p>
         <?php else:?>
         <div class="admin-course-metrics">
-          <div><span>1st â†’ 2nd</span><strong><?=$data['improvement']['first_to_second']===null?'â€”':$data['improvement']['first_to_second'].' pts'?></strong></div>
-          <div><span>1st â†’ latest</span><strong><?=$data['improvement']['first_to_latest']===null?'â€”':$data['improvement']['first_to_latest'].' pts'?></strong></div>
-          <div><span>Students improved</span><strong><?=$data['improvement']['improved_pct']===null?'â€”':$data['improvement']['improved_pct'].'%'?></strong></div>
+          <div><span>1st → 2nd</span><strong><?=$data['improvement']['first_to_second']===null?'—':$data['improvement']['first_to_second'].' pts'?></strong></div>
+          <div><span>1st → latest</span><strong><?=$data['improvement']['first_to_latest']===null?'—':$data['improvement']['first_to_latest'].' pts'?></strong></div>
+          <div><span>Students improved</span><strong><?=$data['improvement']['improved_pct']===null?'—':$data['improvement']['improved_pct'].'%'?></strong></div>
           <div><span>With repeat attempts</span><strong><?=$data['improvement']['students_with_repeats']?></strong></div>
         </div>
         <?php endif;?>
@@ -122,9 +122,9 @@ include __DIR__ . '/../includes/admin_sidebar.php';
             <td data-label="Program / Major"><?=htmlspecialchars((string)$row['major'], ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Attempt"><?=htmlspecialchars((string)$row['attempt'], ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Count"><?=(int)$row['count']?></td>
-            <td data-label="Average"><?=$row['average']===null?'â€”':number_format((float)$row['average'],1).'%'?></td>
-            <td data-label="High"><?=$row['high']===null?'â€”':number_format((float)$row['high'],1).'%'?></td>
-            <td data-label="Low"><?=$row['low']===null?'â€”':number_format((float)$row['low'],1).'%'?></td>
+            <td data-label="Average"><?=$row['average']===null?'—':number_format((float)$row['average'],1).'%'?></td>
+            <td data-label="High"><?=$row['high']===null?'—':number_format((float)$row['high'],1).'%'?></td>
+            <td data-label="Low"><?=$row['low']===null?'—':number_format((float)$row['low'],1).'%'?></td>
           </tr>
           <?php endforeach;?>
           </tbody>

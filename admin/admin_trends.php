@@ -42,7 +42,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
       <div class="admin-stats mb-4">
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['ai_new']?></div><div class="analytics-stat-label">New AI generations</div></div>
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['ai_reused']?></div><div class="analytics-stat-label">Reused from saved copies</div></div>
-        <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['reuse_pct']!==null?$sum['reuse_pct'].'%':'â€“'?></div><div class="analytics-stat-label">Of requests avoided Gemini</div></div>
+        <div class="analytics-stat"><div class="analytics-stat-val"><?=$sum['reuse_pct']!==null?$sum['reuse_pct'].'%':'–'?></div><div class="analytics-stat-label">Of requests avoided Gemini</div></div>
         <div class="analytics-stat"><div class="analytics-stat-val" style="<?=$sum['ai_failed']?'color:var(--danger)':''?>"><?=$sum['ai_failed']?></div><div class="analytics-stat-label">Failed requests</div></div>
       </div>
       <canvas id="aiChart" height="130"></canvas>

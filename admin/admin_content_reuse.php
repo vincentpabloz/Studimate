@@ -78,7 +78,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
   <div class="admin-stats mb-4">
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['generated']?></div><div class="analytics-stat-label">Total generations</div></div>
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['reused']?></div><div class="analytics-stat-label">Total reuses</div></div>
-    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['rate']===null?'â€”':$report['stats']['rate'].'%'?></div><div class="analytics-stat-label">Reuse rate</div></div>
+    <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['rate']===null?'—':$report['stats']['rate'].'%'?></div><div class="analytics-stat-label">Reuse rate</div></div>
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['unique_topics']?></div><div class="analytics-stat-label">Unique topics</div></div>
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['reused']?></div><div class="analytics-stat-label">AI calls saved</div></div>
     <div class="analytics-stat"><div class="analytics-stat-val"><?=$report['stats']['never_reused']?></div><div class="analytics-stat-label">Never-reused topics</div></div>
@@ -114,7 +114,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
         </table>
       </div>
       <div class="feedback-pagination">
-        <span><?=number_format($topicPagination['total'])?> topic<?=$topicPagination['total']===1?'':'s'?> Â· page <?=$topicPagination['page']?> of <?=$topicPagination['pages']?></span>
+        <span><?=number_format($topicPagination['total'])?> topic<?=$topicPagination['total']===1?'':'s'?> · page <?=$topicPagination['page']?> of <?=$topicPagination['pages']?></span>
         <div>
           <?php if ($topicPagination['page'] > 1):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($topicPagination['page']-1,$mixedPagination['page']), ENT_QUOTES, 'UTF-8')?>">Previous</a><?php endif;?>
           <?php if ($topicPagination['page'] < $topicPagination['pages']):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($topicPagination['page']+1,$mixedPagination['page']), ENT_QUOTES, 'UTF-8')?>">Next</a><?php endif;?>
@@ -137,14 +137,14 @@ include __DIR__ . '/../includes/admin_sidebar.php';
             <td data-label="Topic"><?=htmlspecialchars((string)($source['topic_title'] ?? 'Unknown topic'), ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Status"><?=htmlspecialchars(ucfirst((string)$source['source_status']), ENT_QUOTES, 'UTF-8')?></td>
             <td data-label="Reused share"><?=htmlspecialchars(number_format((float)$source['share_percent'], 2), ENT_QUOTES, 'UTF-8')?>%</td>
-            <td data-label="Similarity"><?=$source['similarity']===null?'â€”':htmlspecialchars(number_format((float)$source['similarity'], 3), ENT_QUOTES, 'UTF-8')?></td>
+            <td data-label="Similarity"><?=$source['similarity']===null?'—':htmlspecialchars(number_format((float)$source['similarity'], 3), ENT_QUOTES, 'UTF-8')?></td>
           </tr>
           <?php endforeach;?>
           </tbody>
         </table>
       </div>
       <div class="feedback-pagination">
-        <span><?=number_format($mixedPagination['total'])?> source row<?=$mixedPagination['total']===1?'':'s'?> Â· page <?=$mixedPagination['page']?> of <?=$mixedPagination['pages']?></span>
+        <span><?=number_format($mixedPagination['total'])?> source row<?=$mixedPagination['total']===1?'':'s'?> · page <?=$mixedPagination['page']?> of <?=$mixedPagination['pages']?></span>
         <div>
           <?php if ($mixedPagination['page'] > 1):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($topicPagination['page'],$mixedPagination['page']-1), ENT_QUOTES, 'UTF-8')?>">Previous</a><?php endif;?>
           <?php if ($mixedPagination['page'] < $mixedPagination['pages']):?><a class="btn btn-outline btn-sm" href="<?=htmlspecialchars($pageUrl($topicPagination['page'],$mixedPagination['page']+1), ENT_QUOTES, 'UTF-8')?>">Next</a><?php endif;?>

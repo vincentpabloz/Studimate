@@ -49,10 +49,10 @@ include __DIR__ . '/../includes/admin_sidebar.php';
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$totals['students']?></div><div class="analytics-stat-label">Students</div></div>
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$totals['active30']?></div><div class="analytics-stat-label">Active in 30 days</div></div>
         <div class="analytics-stat"><div class="analytics-stat-val"><?=$totals['quizzes']?></div><div class="analytics-stat-label">Quizzes taken</div></div>
-        <div class="analytics-stat"><div class="analytics-stat-val"><?=$totals['avg_score']!==null?$totals['avg_score'].'%':'â€“'?></div><div class="analytics-stat-label">Average quiz score</div></div>
+        <div class="analytics-stat"><div class="analytics-stat-val"><?=$totals['avg_score']!==null?$totals['avg_score'].'%':'–'?></div><div class="analytics-stat-label">Average quiz score</div></div>
       </div>
       <p class="text-sm text-muted" style="margin:0">
-        <?=$totals['new30']?> new students in the last 30 days Â· <?=$totals['lessons']?> lessons Â· <?=$totals['micro_checked']?> microlearning units checked.
+        <?=$totals['new30']?> new students in the last 30 days · <?=$totals['lessons']?> lessons · <?=$totals['micro_checked']?> microlearning units checked.
         "Active" counts students who logged in during the last 30 days (recorded since the admin update).
         This overview shows aggregate data. The <a href="admin_lessons.php" style="color:inherit;text-decoration:underline">lesson inventory</a> lists limited metadata, but never lesson text, files, quiz answers, or student identities.
       </p>
@@ -85,7 +85,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
         <?php foreach($failures as $f):?>
         <div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:0.82rem">
           <strong><?=htmlspecialchars($kindLabels[$f['kind']]??$f['kind'])?></strong>
-          <span class="text-muted"> Â· <?=htmlspecialchars($fmt($f['created_at']))?></span><br>
+          <span class="text-muted"> · <?=htmlspecialchars($fmt($f['created_at']))?></span><br>
           <?=htmlspecialchars((string)$f['message'])?>
         </div>
         <?php endforeach;?>
@@ -118,7 +118,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
         <?php foreach($weak as $w):?>
         <div class="weak-topic">
           <div class="weak-topic-header"><span><?=htmlspecialchars($w['name'])?></span><span class="weak-topic-pct"><?=(int)$w['avg_pct']?>%</span></div>
-          <div class="text-sm text-muted"><?=(int)$w['attempts']?> quiz attempts Â· <?=(int)$w['students']?> students</div>
+          <div class="text-sm text-muted"><?=(int)$w['attempts']?> quiz attempts · <?=(int)$w['students']?> students</div>
         </div>
         <?php endforeach;?>
       <?php endif;?>
