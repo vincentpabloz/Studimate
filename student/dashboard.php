@@ -131,7 +131,7 @@ if($due>0&&!empty($prefs['notif_reviews'])){
     SELECT l.id AS lesson_id,l.title,s.subject_name,MIN(rs.next_review_date) AS next_review_date
     FROM review_schedule rs
     JOIN lessons l ON l.id=rs.lesson_id
-    JOIN subjects s ON s.id=l.subject_id
+    JOIN subjects s ON l.subject_id=s.id
     WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
       AND NOT EXISTS (
         SELECT 1 FROM quiz_results qr
@@ -402,10 +402,17 @@ include __DIR__ . '/../includes/sidebar.php';
   <?php endif;?>
 <?php
 $dashboardRecommendations=ob_get_clean();
+$dashboardContent=$dashboardAlerts.$dashboardSummary
+  .'<div class="dashboard-content-grid">'
+    .'<section class="dashboard-subjects-section" aria-label="Your subjects">'.$dashboardSubjects.'</section>'
+    .'<aside class="dashboard-side-panels" aria-label="Reviews and study recommendations">'
+      .'<div class="dashboard-side-panel dashboard-upcoming-panel">'.$dashboardUpcoming.'</div>'
+      .'<div class="dashboard-side-panel dashboard-recommendations-panel">'.$dashboardRecommendations.'</div>'
+    .'</aside>'
+  .'</div>';
 renderModulePageLayout([
   'banner'=>$dashboardBanner,
-    'content'=>$dashboardAlerts.$dashboardSummary.$dashboardSubjects
-      .$dashboardRecommendations.$dashboardUpcoming,
+  'content'=>$dashboardContent,
 ],'dashboard-page');
 ?>
 

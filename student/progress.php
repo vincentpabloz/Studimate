@@ -6,7 +6,7 @@ require_once __DIR__ . '/../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
  
 // Stats
-$s=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) as total,COALESCE(ROUND(AVG((score/total)*100)),0) as avg FROM quiz_results WHERE user_id=? AND total>0");
+$s=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) as total,COUNT(*) as attempts,COALESCE(ROUND(AVG((score/total)*100)),0) as avg FROM quiz_results WHERE user_id=? AND total>0");
 $s->execute([$uid]);$stats=$s->fetch();
  
 $fcCount=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) FROM study_tools WHERE type='flashcard' AND lesson_id IN (SELECT id FROM lessons WHERE subject_id IN (SELECT id FROM subjects WHERE user_id=?))");
@@ -109,6 +109,16 @@ $microChecked=array_sum(array_column($microLessons,'checked'));
 $microCorrect=array_sum(array_column($microLessons,'correct'));
 $microAcc=$microChecked>0?(int)round($microCorrect/$microChecked*100):0;
 $microStarted=count(array_filter($microLessons,fn($m)=>$m['checked']>0));
+$microChartLessons=array_slice($microLessons,0,8);
+$microChartData=[
+  'labels'=>array_column($microChartLessons,'title'),
+  'subjects'=>array_column($microChartLessons,'subject'),
+  'completion'=>array_map(static fn($lesson)=>round($lesson['checked']/$lesson['total']*100,1),$microChartLessons),
+  'accuracy'=>array_map(static fn($lesson)=>$lesson['checked']>0?round($lesson['correct']/$lesson['checked']*100,1):null,$microChartLessons),
+  'checked'=>array_column($microChartLessons,'checked'),
+  'totals'=>array_column($microChartLessons,'total'),
+];
+$microChartJson=json_encode($microChartData,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT);
  
 $tLabels=json_encode(array_column($trendData,'dt'));
 $tVals=json_encode(array_map(fn($r)=>$r['avg'],[]));
@@ -128,31 +138,32 @@ include __DIR__ . '/../includes/sidebar.php';
 <?php $analyticsBanner=ob_get_clean();ob_start();?>
   <!-- MINI STATS ROW -->
   <div class="grid-3 analytics-summary-grid mb-6">
+    <div class="analytics-stat analytics-stat-featured">
+      <div class="analytics-stat-val"><?=$stats['avg']?>%</div>
+      <div class="analytics-stat-label">Average score</div>
+    </div>
     <div class="analytics-stat">
-      <div class="analytics-stat-val"><?=number_format($stats['avg']*0.8,1)?>h</div>
-      <div class="analytics-stat-label">Study Time</div>
+      <div class="analytics-stat-val"><?=$stats['attempts']?></div>
+      <div class="analytics-stat-label">Quiz attempts</div>
     </div>
     <div class="analytics-stat">
       <div class="analytics-stat-val"><?=$stats['total']?></div>
-      <div class="analytics-stat-label">Quizzes</div>
+      <div class="analytics-stat-label">Lessons practiced</div>
     </div>
     <div class="analytics-stat">
       <div class="analytics-stat-val"><?=$cards?></div>
-      <div class="analytics-stat-label">Cards</div>
-    </div>
-    <div class="analytics-stat">
-      <div class="analytics-stat-val"><?=$stats['avg']?>%</div>
-      <div class="analytics-stat-label">Avg Score</div>
+      <div class="analytics-stat-label">Flashcard sets</div>
     </div>
   </div>
 <?php $analyticsSummary=ob_get_clean();ob_start();?>
   <!-- QUIZ SCORE TREND -->
-  <div class="card mb-6">
-    <div class="card-header"><h3>Quiz progress</h3></div>
+  <div class="card analytics-panel analytics-panel-trend">
+    <div class="card-header analytics-panel-heading"><h3>Score trend</h3><span class="analytics-period-label">Last 7 days</span></div>
     <div class="card-body">
       <?php if(empty($trendData)):?>
       <div class="empty-state"><i class="fas fa-chart-line"></i><h4>No data yet</h4><p>Take quizzes to see your score trend.</p></div>
       <?php else:?>
+    <p class="analytics-chart-description">Daily average score · dashed line marks the 70% target.</p>
     <div class="analytics-chart-container">
       <canvas id="trendChart" role="img" aria-label="Quiz score trend over recent days chart"></canvas>
     </div>
@@ -161,7 +172,7 @@ include __DIR__ . '/../includes/sidebar.php';
   </div>
  
   <!-- QUIZ SCORES BY SUBJECT -->
-  <div class="card mb-6">
+  <div class="card analytics-panel analytics-panel-scores">
     <div class="card-header analytics-score-header">
       <h3>Quiz score breakdown</h3>
       <?php if(!empty($quizAttempts)):?>
@@ -199,7 +210,7 @@ include __DIR__ . '/../includes/sidebar.php';
   </div>
  
   <?php if(!empty($quizProgressData)):?>
-  <div class="card mb-6">
+  <div class="card analytics-panel analytics-panel-lesson-progress">
     <div class="card-header analytics-attempts-header">
       <h3>Progress by lesson</h3>
       <div class="analytics-chart-mode-label">
@@ -212,7 +223,7 @@ include __DIR__ . '/../includes/sidebar.php';
       </div>
     </div>
     <div class="card-body">
-      <p class="analytics-chart-description">Every saved quiz attempt for the selected lesson.</p>
+      <p class="analytics-chart-description">Latest quiz scores for this lesson · hover over a point for the date.</p>
       <div class="analytics-chart-container">
         <canvas id="quizProgressChart" role="img" aria-label="Quiz score progress by attempt"></canvas>
       </div>
@@ -221,7 +232,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <?php endif;?>
 
   <!-- MICROLEARNING -->
-  <div class="card mb-6">
+  <div class="card analytics-panel analytics-panel-micro">
     <div class="card-header analytics-score-header">
       <h3>⚡ Microlearning</h3>
       <?php if($microSubjectOptions):?>
@@ -242,32 +253,15 @@ include __DIR__ . '/../includes/sidebar.php';
       <?php if(empty($microLessons)):?>
       <div class="empty-state"><i class="fas fa-bolt"></i><h4>No microlearning yet</h4><p>Open Microlearning to study a lesson in short units with quick checks.</p></div>
       <?php else:?>
-      <div class="grid-3 mb-4" style="grid-template-columns:repeat(3,1fr)">
-        <div class="analytics-stat">
-          <div class="analytics-stat-val"><?=$microChecked?></div>
-          <div class="analytics-stat-label">Units Checked</div>
-        </div>
-        <div class="analytics-stat">
-          <div class="analytics-stat-val"><?=$microAcc?>%</div>
-          <div class="analytics-stat-label">Quick-check Accuracy</div>
-        </div>
-        <div class="analytics-stat">
-          <div class="analytics-stat-val"><?=$microStarted?></div>
-          <div class="analytics-stat-label">Lessons Started</div>
-        </div>
+      <div class="analytics-micro-summary">
+        <span><strong><?=$microChecked?></strong> units checked</span>
+        <span><strong><?=$microAcc?>%</strong> quick-check accuracy</span>
+        <span><strong><?=$microStarted?></strong> lessons started</span>
       </div>
-      <?php foreach(array_slice($microLessons,0,8) as $ml):
-        $pct=(int)round($ml['checked']/$ml['total']*100);
-        $acc=$ml['checked']>0?(int)round($ml['correct']/$ml['checked']*100):0;
-      ?>
-      <div style="margin-bottom:14px">
-        <div style="display:flex;justify-content:space-between;gap:10px;font-size:0.82rem;margin-bottom:5px">
-          <a href="study.php?lesson_id=<?=(int)$ml['id']?>&amp;tab=microlearning" style="color:var(--text-dark);text-decoration:none;font-weight:600"><?=htmlspecialchars($ml['subject'])?> — <?=htmlspecialchars($ml['title'])?></a>
-          <span style="color:var(--text-light);white-space:nowrap"><?=$ml['checked']?>/<?=$ml['total']?> units<?=$ml['checked']>0?' · '.$acc.'% correct':''?></span>
-        </div>
-        <div style="height:6px;background:var(--border);border-radius:3px;overflow:hidden"><div style="height:100%;width:<?=$pct?>%;background:var(--primary)"></div></div>
+      <p class="analytics-chart-description">Completion and quick-check accuracy by lesson · showing up to 8 lessons.</p>
+      <div class="analytics-chart-container analytics-micro-chart-container">
+        <canvas id="microlearningChart" role="img" aria-label="Microlearning completion and quick-check accuracy by lesson"></canvas>
       </div>
-      <?php endforeach;?>
       <p class="text-sm text-muted" style="margin:6px 0 0">Quick checks are tracked separately from quiz scores and do not change your review schedule.</p>
       <?php endif;?>
     </div>
@@ -275,11 +269,12 @@ include __DIR__ . '/../includes/sidebar.php';
  
   <!-- WEAK TOPICS -->
   <?php if(!empty($weakTopics)):?>
-  <div class="card">
+  <div class="card analytics-panel analytics-panel-weak">
     <div class="card-header">
       <h3>🔥 Weak Topics</h3>
     </div>
     <div class="card-body">
+      <div class="analytics-weak-topics">
       <?php foreach($weakTopics as $wt):
         $p=(int)$wt['avg_pct'];
       ?>
@@ -291,6 +286,7 @@ include __DIR__ . '/../includes/sidebar.php';
         <div class="weak-bar"><div class="weak-fill" style="width:<?=$p?>%"></div></div>
       </div>
       <?php endforeach;?>
+      </div>
       <button class="btn btn-accent-outline w-full mt-4" style="border-radius:var(--radius-sm)"
               onclick="window.location='recommendations.php'">
         Generate Focused Review
@@ -312,10 +308,35 @@ renderModulePageLayout([
 <script src="../assets/js/main.js?v=<?=filemtime(__DIR__ . '/../assets/js/main.js')?>"></script>
 <?php if(!empty($trendData)):?>
 <script>
+const trendChartCanvas=document.getElementById('trendChart');
+const trendChartContext=trendChartCanvas.getContext('2d');
+const trendChartGradient=trendChartContext.createLinearGradient(0,0,0,260);
+trendChartGradient.addColorStop(0,'rgba(112,84,235,.28)');
+trendChartGradient.addColorStop(1,'rgba(112,84,235,0)');
+const trendChartStyles=getComputedStyle(document.documentElement);
+const trendGridColor=trendChartStyles.getPropertyValue('--border').trim()||'#E2E8F0';
+const trendTextColor=trendChartStyles.getPropertyValue('--text-light').trim()||'#64748B';
 new Chart(document.getElementById('trendChart'),{
-  type:'bar',
-  data:{labels:<?=$tLabels?>.map(date=>new Intl.DateTimeFormat(undefined,{weekday:'short'}).format(new Date(date+'T00:00:00'))),datasets:[{label:'Avg Score %',data:<?=$tVals?>,backgroundColor:'rgba(112,84,235,0.82)',borderRadius:7,borderSkipped:false,barPercentage:0.58,categoryPercentage:0.76}]},
-  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100,grid:{color:'rgba(112,84,235,0.1)'},ticks:{callback:v=>v+'%',font:{size:11}}},x:{grid:{display:false},ticks:{font:{size:11}}}}}
+  type:'line',
+  data:{
+    labels:<?=$tLabels?>.map(date=>new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric'}).format(new Date(date+'T00:00:00'))),
+    datasets:[
+      {label:'Average score',data:<?=$tVals?>,borderColor:'#7054EB',backgroundColor:trendChartGradient,borderWidth:3,pointRadius:4,pointHoverRadius:7,pointBackgroundColor:'#fff',pointBorderColor:'#7054EB',pointBorderWidth:2,tension:.36,fill:true},
+      {label:'70% target',data:<?=$tLabels?>.map(()=>70),borderColor:'#14B8A6',borderWidth:1.5,borderDash:[6,5],pointRadius:0,fill:false},
+    ],
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    interaction:{mode:'index',intersect:false},
+    plugins:{
+      legend:{position:'top',align:'end',labels:{color:trendTextColor,usePointStyle:true,pointStyle:'circle',boxWidth:7,boxHeight:7,font:{size:10}}},
+      tooltip:{callbacks:{label:context=>context.dataset.label+': '+context.parsed.y+'%'}},
+    },
+    scales:{
+      y:{min:0,max:100,grid:{color:trendGridColor},ticks:{stepSize:20,color:trendTextColor,callback:value=>value+'%',font:{size:10}}},
+      x:{grid:{display:false},ticks:{color:trendTextColor,maxRotation:0,font:{size:10}}},
+    },
+  },
 });
 </script>
 <?php endif;?>
@@ -350,7 +371,7 @@ visibleScoreLabels=visibleScoreData.labels;
 const scoreChart=new Chart(scoreChartCanvas,{
   type:'bar',
   data:{labels:visibleScoreData.labels,datasets:[{label:'Average score',data:visibleScoreData.scores,backgroundColor:visibleScoreData.colors,borderRadius:6,borderSkipped:false}]},
-  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{min:0,max:100,grid:{color:chartGridColor},ticks:{color:chartTextColor,callback:v=>v+'%',font:{size:11}}},y:{grid:{display:false},ticks:{autoSkip:false,color:chartTextColor,font:{size:11},callback(value,index){const label=visibleScoreLabels[index]||String(value);return label.length>28?label.slice(0,25)+'…':label}}}}}
+  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:context=>context.dataset.label+': '+context.parsed.x+'%'}}},scales:{x:{min:0,max:100,grid:{color:chartGridColor},ticks:{stepSize:20,color:chartTextColor,callback:v=>v+'%',font:{size:10}}},y:{grid:{display:false},ticks:{autoSkip:true,maxTicksLimit:8,color:chartTextColor,font:{size:10},callback(value,index){const label=visibleScoreLabels[index]||String(value);return label.length>22?label.slice(0,19)+'…':label}}}}}
 });
 function updateScoreChart(){
   currentScoreMode=scoreChartMode.value;
@@ -360,7 +381,7 @@ function updateScoreChart(){
   const subjectDescription=scoreChartSubject&&scoreChartSubject.value!=='all'?' for '+selectedSubject:'';
   const chartDescription=currentScoreMode==='subject'?'Quiz scores by subject':currentScoreMode==='lesson'?'Average quiz scores by lesson':'Individual quiz attempts by lesson';
   scoreChartCanvas.setAttribute('aria-label',chartDescription+subjectDescription+' chart');
-  scoreChartContainer.style.height=Math.max(240,visibleScoreData.labels.length*34)+'px';
+  scoreChartContainer.style.height=Math.max(230,Math.min(360,visibleScoreData.labels.length*32))+'px';
   scoreChart.data.labels=visibleScoreData.labels;
   scoreChart.data.datasets[0].label=currentScoreMode==='attempt'?'Quiz score':'Average score';
   scoreChart.data.datasets[0].data=visibleScoreData.scores;
@@ -380,20 +401,30 @@ const quizProgressChartStyles=getComputedStyle(document.documentElement);
 const quizProgressGridColor=quizProgressChartStyles.getPropertyValue('--border').trim()||'#E2E8F0';
 const quizProgressTextColor=quizProgressChartStyles.getPropertyValue('--text-light').trim()||'#64748B';
 let currentQuizProgress=quizProgressData[quizProgressLesson.value];
+function getVisibleQuizProgress(series){
+  const start=Math.max(0,series.scores.length-12);
+  return{
+    start,
+    scores:series.scores.slice(start),
+    dates:series.dates.slice(start),
+    labels:series.scores.slice(start).map((_,index)=>'Attempt '+(start+index+1)),
+  };
+}
+let visibleQuizProgress=getVisibleQuizProgress(currentQuizProgress);
 const quizProgressChart=new Chart(quizProgressCanvas,{
   type:'line',
   data:{
-    labels:currentQuizProgress.scores.map((_,index)=>'Attempt '+(index+1)),
+    labels:visibleQuizProgress.labels,
     datasets:[{
       label:'Quiz score',
-      data:currentQuizProgress.scores,
+      data:visibleQuizProgress.scores,
       borderColor:currentQuizProgress.color,
-      backgroundColor:currentQuizProgress.color,
+      backgroundColor:'rgba(112,84,235,.12)',
       borderWidth:3,
       pointRadius:4,
       pointHoverRadius:6,
-      tension:0.25,
-      fill:false,
+      tension:0.35,
+      fill:true,
     }],
   },
   options:{
@@ -405,7 +436,7 @@ const quizProgressChart=new Chart(quizProgressCanvas,{
         callbacks:{
           title(items){
             const index=items[0].dataIndex;
-            return 'Attempt '+(index+1)+' · '+currentQuizProgress.dates[index];
+            return visibleQuizProgress.labels[index]+' · '+visibleQuizProgress.dates[index];
           },
           label(context){return 'Score: '+context.parsed.y+'%'},
         },
@@ -419,12 +450,51 @@ const quizProgressChart=new Chart(quizProgressCanvas,{
 });
 quizProgressLesson.addEventListener('change',()=>{
   currentQuizProgress=quizProgressData[quizProgressLesson.value];
-  quizProgressChart.data.labels=currentQuizProgress.scores.map((_,index)=>'Attempt '+(index+1));
-  quizProgressChart.data.datasets[0].data=currentQuizProgress.scores;
+  visibleQuizProgress=getVisibleQuizProgress(currentQuizProgress);
+  quizProgressChart.data.labels=visibleQuizProgress.labels;
+  quizProgressChart.data.datasets[0].data=visibleQuizProgress.scores;
   quizProgressChart.data.datasets[0].borderColor=currentQuizProgress.color;
-  quizProgressChart.data.datasets[0].backgroundColor=currentQuizProgress.color;
+  quizProgressChart.data.datasets[0].backgroundColor='rgba(112,84,235,.12)';
   quizProgressCanvas.setAttribute('aria-label','Quiz score progress by attempt for '+currentQuizProgress.label);
   quizProgressChart.update();
+});
+</script>
+<?php endif;?>
+<?php if(!empty($microLessons)):?>
+<script>
+const microlearningChartData=<?=$microChartJson?>;
+const microlearningChartStyles=getComputedStyle(document.documentElement);
+const microlearningGridColor=microlearningChartStyles.getPropertyValue('--border').trim()||'#E2E8F0';
+const microlearningTextColor=microlearningChartStyles.getPropertyValue('--text-light').trim()||'#64748B';
+new Chart(document.getElementById('microlearningChart'),{
+  type:'bar',
+  data:{
+    labels:microlearningChartData.labels,
+    datasets:[
+      {label:'Completion',data:microlearningChartData.completion,backgroundColor:'rgba(112,84,235,.82)',borderRadius:5,borderSkipped:false,maxBarThickness:16},
+      {label:'Quick-check accuracy',data:microlearningChartData.accuracy,backgroundColor:'rgba(20,184,166,.82)',borderRadius:5,borderSkipped:false,maxBarThickness:16},
+    ],
+  },
+  options:{
+    indexAxis:'y',responsive:true,maintainAspectRatio:false,
+    plugins:{
+      legend:{position:'bottom',align:'start',labels:{color:microlearningTextColor,usePointStyle:true,pointStyle:'circle',boxWidth:7,boxHeight:7,font:{size:10}}},
+      tooltip:{
+        callbacks:{
+          title(items){const index=items[0].dataIndex;return microlearningChartData.subjects[index]+' — '+microlearningChartData.labels[index]},
+          label(context){
+            if(context.datasetIndex===1&&context.raw===null)return 'Quick-check accuracy: no checks yet';
+            const value=Math.round(Number(context.raw))+'%';
+            return context.dataset.label+': '+value+(context.datasetIndex===0?' ('+microlearningChartData.checked[context.dataIndex]+'/'+microlearningChartData.totals[context.dataIndex]+' units)':'');
+          },
+        },
+      },
+    },
+    scales:{
+      x:{min:0,max:100,grid:{color:microlearningGridColor},ticks:{stepSize:25,color:microlearningTextColor,callback:value=>value+'%',font:{size:10}}},
+      y:{grid:{display:false},ticks:{autoSkip:false,color:microlearningTextColor,font:{size:10},callback(value,index){const label=microlearningChartData.labels[index]||String(value);return label.length>20?label.slice(0,17)+'…':label}}},
+    },
+  },
 });
 </script>
 <?php endif;?>
