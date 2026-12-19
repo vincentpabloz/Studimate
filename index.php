@@ -242,7 +242,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <?php endif; ?>
 <script src="assets/js/main.js"></script>
 <?php if($showLogin): ?><script src="assets/js/auth-slideshow.js?v=<?=filemtime(__DIR__ . '/assets/js/auth-slideshow.js')?>"></script><?php endif; ?>
-<div id="cookieBanner" hidden style="position:fixed;z-index:9999;left:16px;right:16px;bottom:16px;margin:auto;max-width:680px;padding:16px;border:1px solid #d9deec;border-radius:12px;background:#fff;color:#17203b;box-shadow:0 12px 40px rgba(15,23,42,.18);font-size:.82rem">
+<div id="cookieBanner" hidden style="position:fixed;z-index:9999;left:16px;right:16px;bottom:16px;margin:auto;max-width:680px;padding:16px;border:1px solid #d9deec;border-radius:6px;background:#fff;color:#17203b;box-shadow:0 12px 40px rgba(15,23,42,.18);font-size:.82rem">
   <p style="margin:0 0 10px">StudiMate uses essential session storage and currently does not load analytics or advertising cookies. Optional analytics will only run after your consent.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button type="button" id="cookieAccept" class="btn btn-primary" style="min-height:40px">Accept optional cookies</button>
