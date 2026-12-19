@@ -7,7 +7,7 @@ $pageTitle='Terms of Use';
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Terms governing responsible use of StudiMate.">
-  <link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
+  <link rel="icon" type="image/png" href="assets/images/studimate-favicon.png?v=<?=filemtime(__DIR__ . '/assets/images/studimate-favicon.png')?>">
   <title>StudiMate – Terms of Use</title>
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/landing.css">

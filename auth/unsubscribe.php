@@ -19,6 +19,7 @@ if ($valid && $_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="../assets/images/studimate-favicon.png?v=<?=filemtime(__DIR__ . '/../assets/images/studimate-favicon.png')?>">
 <title>StudiMate – Review emails</title>
 <script src="../assets/js/theme.js?v=<?=filemtime(__DIR__ . '/../assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="../assets/css/style.css?v=<?=filemtime(__DIR__ . '/../assets/css/style.css')?>">

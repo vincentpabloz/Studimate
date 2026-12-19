@@ -41,7 +41,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="Create a free StudiMate account to organize board-exam review, practice with quizzes and flashcards, and track your progress.">
 <meta name="robots" content="index,follow">
-<link rel="icon" href="../assets/images/studimate-logo-horizontal-light.png">
+<link rel="icon" type="image/png" href="../assets/images/studimate-favicon.png?v=<?=filemtime(__DIR__ . '/../assets/images/studimate-favicon.png')?>">
 <title>StudiMate | Sign Up</title>
 <script src="../assets/js/theme.js?v=<?=filemtime(__DIR__ . '/../assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="../assets/css/style.css?v=<?=filemtime(__DIR__ . '/../assets/css/style.css')?>">

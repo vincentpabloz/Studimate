@@ -22,6 +22,7 @@ if (!in_array($requestedDirectory, ['admin', 'auth', 'modules', 'student'], true
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="<?= $base ?? '' ?>assets/images/studimate-favicon.png?v=<?=filemtime(__DIR__ . '/../assets/images/studimate-favicon.png')?>">
 <title><?= $pageTitle ?? 'StudiMate' ?></title>
 <script src="<?= $base ?? '' ?>assets/js/theme.js?v=<?=filemtime(__DIR__ . '/../assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="<?= $base ?? '' ?>assets/css/style.css?v=<?=filemtime(__DIR__ . '/../assets/css/style.css')?>">

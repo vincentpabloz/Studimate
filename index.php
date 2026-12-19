@@ -76,7 +76,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 <meta name="twitter:title" content="<?= $showLogin ? 'Log in to StudiMate' : 'StudiMate | Board-Exam Study, All in One Place' ?>">
 <meta name="twitter:description" content="Organize lessons, create AI-powered study materials, and track your board-exam progress in one calm, focused study space.">
 <meta name="twitter:image" content="<?=htmlspecialchars($socialBaseUrl . $socialBasePath . '/assets/images/studimate-logo-horizontal-light.png', ENT_QUOTES)?>">
-<link rel="icon" href="assets/images/studimate-logo-horizontal-light.png">
+<link rel="icon" type="image/png" href="assets/images/studimate-favicon.png?v=<?=filemtime(__DIR__ . '/assets/images/studimate-favicon.png')?>">
 <title><?= $showLogin ? 'StudiMate | Log In' : 'StudiMate | Board-Exam Study, All in One Place' ?></title>
 <script src="assets/js/theme.js?v=<?=filemtime(__DIR__ . '/assets/js/theme.js')?>"></script>
 <link rel="stylesheet" href="assets/css/style.css?v=<?=filemtime(__DIR__ . '/assets/css/style.css')?>">

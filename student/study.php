@@ -46,6 +46,7 @@ $documentQuery = $pdo->prepare('
 ');
 $documentQuery->execute([$lessonId, (int)$lesson['subject_id'], $uid]);
 $document = $documentQuery->fetch() ?: null;
+$hasTextNotes = !$document && trim((string)($lesson['raw_text'] ?? '')) !== '';
 
 $quizStatus = quizAttemptStatus($pdo, $uid, $lessonId);
 
@@ -310,6 +311,10 @@ include __DIR__ . '/../includes/sidebar.php';
     </div>
     <?php endif; ?>
   </section>
+  <button type="button" class="btn btn-primary study-back-to-top" id="studyBackToTop" aria-label="Back to top" title="Back to top" hidden>
+    <i class="fas fa-arrow-up" aria-hidden="true"></i>
+    <span>Back to top</span>
+  </button>
 <?php
 $studyContent=ob_get_clean();
   $studyTip='<div id="studyTip" class="card study-tip-card"'.($activeTab==='file'?' hidden':'').'><div class="card-body"><div class="study-tip-heading">STUDY TIP</div><p>Read the summary first, then take the quiz. Use flashcards afterwards for the questions you missed.</p></div></div>';
@@ -405,8 +410,9 @@ renderModulePageLayout([
 $quizJson = json_encode($quizQuestions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
 $flashcardCount = count($flashcards);
 $quizStatusJson = json_encode($quizStatus, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
-$extraJs = 'window.showStudyTab=function(key){["file","explanation","microlearning","quiz","flashcard"].forEach(function(name){var tab=document.getElementById("study-tab-"+name);var panel=document.getElementById("study-panel-"+name);var active=name===key;if(tab)tab.setAttribute("aria-selected",active?"true":"false");if(panel)panel.style.display=active?"block":"none";});var tip=document.getElementById("studyTip");if(tip)tip.hidden=key==="file";var page=document.querySelector(".study-page");if(page){page.classList.toggle("study-summary-active",key==="explanation");page.classList.toggle("study-file-active",key==="file");}history.replaceState(null,"","study.php?lesson_id='. $lessonId .'&tab="+encodeURIComponent(key));};';
+$extraJs = 'window.showStudyTab=function(key){["file","explanation","microlearning","quiz","flashcard"].forEach(function(name){var tab=document.getElementById("study-tab-"+name);var panel=document.getElementById("study-panel-"+name);var active=name===key;if(tab)tab.setAttribute("aria-selected",active?"true":"false");if(panel)panel.style.display=active?"block":"none";});var tip=document.getElementById("studyTip");if(tip)tip.hidden=key==="file";var page=document.querySelector(".study-page");if(page){page.classList.toggle("study-summary-active",key==="explanation");page.classList.toggle("study-file-active",key==="file");}var backToTop=document.getElementById("studyBackToTop");if(backToTop)backToTop.updateVisibility();history.replaceState(null,"","study.php?lesson_id='. $lessonId .'&tab="+encodeURIComponent(key));};';
 $extraJs .= '(function(){var scroller=document.querySelector(".study-page .study-output-tabs");var wrap=document.querySelector(".study-page .study-output-tabs-wrap");if(!scroller||!wrap)return;var update=function(){var overflow=scroller.scrollWidth>scroller.clientWidth+2;var atEnd=scroller.scrollLeft+scroller.clientWidth>=scroller.scrollWidth-2;wrap.classList.toggle("is-scrollable",overflow);wrap.classList.toggle("at-end",!overflow||atEnd);};scroller.addEventListener("scroll",update,{passive:true});window.addEventListener("resize",update);requestAnimationFrame(update);})();';
+$extraJs .= '(function(){var button=document.getElementById("studyBackToTop");if(!button)return;var hasTextNotes='.($hasTextNotes?'true':'false').';var updateVisibility=function(){var active=document.querySelector(".study-page .study-output-tab[aria-selected=\"true\"]");var eligible=active&&(active.id==="study-tab-explanation"||(hasTextNotes&&active.id==="study-tab-file"));button.hidden=!eligible||window.scrollY<=280;};button.updateVisibility=updateVisibility;button.addEventListener("click",function(){var behavior=window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";window.scrollTo({top:0,behavior:behavior});});window.addEventListener("scroll",updateVisibility,{passive:true});updateVisibility();})();';
 if ($quizQuestions || $flashcards) {
     $extraJs .= 'initStudyModal('.($quizJson ?: '[]').','.($quizStatusJson ?: '{"attempts":[],"latest":null,"eligible":true}').','.$flashcardCount.','. $lessonId .','
         .json_encode($csrfToken, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT).','

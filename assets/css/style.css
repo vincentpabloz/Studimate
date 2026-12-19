@@ -2698,6 +2698,17 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   .analytics-page .analytics-chart-container{height:205px}
 }
 .study-page .module-page-banner{margin-bottom:20px}
+.study-back-to-top{
+  position:fixed;
+  right:24px;
+  bottom:24px;
+  z-index:150;
+  width:auto;
+  min-height:44px;
+  padding:10px 14px;
+  box-shadow:var(--shadow-md);
+}
+.study-back-to-top[hidden]{display:none}
 .study-page .module-page-banner>.card{
   border-radius:6px;
   box-shadow:var(--shadow);
@@ -2869,6 +2880,7 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
 @media(max-width:600px){
   .study-page .module-page-banner>.card>.card-body{padding:18px}
   .study-page .study-output-tab{min-height:46px;padding:9px 7px 11px}
+  .study-back-to-top{right:16px;bottom:16px;min-height:42px;padding:9px 12px}
 }
 
 /* Shared soft subject cards on the dashboard and Subjects page. */
