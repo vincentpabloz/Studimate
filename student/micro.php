@@ -53,7 +53,7 @@ if(microWordCount($sourceText)<=10){
 }
 
 $force=($_POST['force_regenerate']??'')==='1';
-$autoCapacity=max(1,estimateStudyItemCapacity($sourceText));
+$autoCapacity=MICRO_MAX_TARGET_UNITS;
 $cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
 if($cachedUnits!==null&&count($cachedUnits)>$autoCapacity)$cachedUnits=null;
 if(!$force&&$cachedUnits!==null){

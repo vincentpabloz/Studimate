@@ -769,7 +769,19 @@ select.form-control{cursor:pointer}
   margin-top:8px;
 }
 .subject-delete-dialog-actions .btn{width:auto;min-height:44px}
-.subject-card-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.05rem;font-weight:700;color:var(--text-dark);margin-bottom:2px}
+.subject-card-name{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:1.05rem;
+  font-weight:700;
+  color:var(--text-dark);
+  margin-bottom:2px;
+}
 .subject-card-topics{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.78rem;color:var(--text-mid);margin-bottom:16px}
 .subject-card-progress-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;font-size:.72rem;color:var(--text-light)}
 .subject-card-progress-heading strong{font-size:.76rem;color:var(--text-dark)}
@@ -2041,6 +2053,11 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   font-size:2rem;
   font-weight:800;
   letter-spacing:-.035em;
+  display:block;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
 }
 .subject-detail-page .subject-hero-meta{margin-bottom:12px}
 .subject-detail-page .subject-hero-bar{
@@ -3118,7 +3135,6 @@ table tbody tr:hover{background:rgba(239,246,255,0.55)}
   font-weight:700;
   line-height:1.2;
   letter-spacing:-.02em;
-  text-shadow:0 1px 2px rgba(0,0,0,.4);
 }
 .dashboard-subjects-grid>.subject-card .subject-card-topics{
   right:82px;

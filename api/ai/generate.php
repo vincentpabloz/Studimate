@@ -28,8 +28,7 @@ foreach ([
     '../../classes/AI/AiProviderInterface.php',
     '../../classes/AI/AiHttp.php',
     '../../classes/AI/GeminiProvider.php',
-    '../../classes/AI/OpenAiProvider.php',
-    '../../classes/AI/HuggingFaceProvider.php',
+    '../../classes/AI/GroqProvider.php',
     '../../classes/AI/AiCircuitBreaker.php',
     '../../classes/AI/AiResponseCache.php',
     '../../classes/AI/AiRateLimiter.php',
@@ -73,15 +72,13 @@ $cache = new AiResponseCache($storageRoot . DIRECTORY_SEPARATOR . 'cache', $cach
 
 $geminiKey = getenv('AI_GEMINI_API_KEY') ?: (getenv('GEMINI_API_KEY') ?: '');
 $geminiModel = getenv('AI_GEMINI_MODEL') ?: (getenv('GEMINI_MODEL') ?: 'gemini-3.5-flash-lite');
-$openAiKey = getenv('AI_OPENAI_API_KEY') ?: '';
-$openAiModel = getenv('AI_OPENAI_MODEL') ?: '';
-$huggingFaceKey = getenv('AI_HUGGINGFACE_API_KEY') ?: (getenv('HF_TOKEN') ?: (getenv('HUGGINGFACE_API_TOKEN') ?: ''));
-$huggingFaceModel = getenv('AI_HUGGINGFACE_MODEL') ?: '';
+$groqKey = getenv('AI_GROQ_API_KEY') ?: (getenv('GROQ_API_KEY') ?: (getenv('GROQCLOUD_API_KEY') ?: ''));
+$groqModel = getenv('AI_GROQ_MODEL') ?: (getenv('GROQ_MODEL') ?: 'llama-3.3-70b-versatile');
 
 $enabled = static function (string $name): bool {
     $value = getenv('AI_' . strtoupper($name) . '_ENABLED');
     if ($value === false) {
-        return $name === 'gemini';
+        return in_array($name, ['gemini', 'groq'], true);
     }
     return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true);
 };
@@ -94,24 +91,17 @@ $allProviders = [
         $timeout,
         $enabled('gemini')
     ),
-    'openai' => new OpenAiProvider(
-        $openAiKey,
-        $openAiModel,
-        getenv('AI_OPENAI_URL') ?: 'https://api.openai.com',
+    'groq' => new GroqProvider(
+        $groqKey,
+        $groqModel,
+        getenv('AI_GROQ_URL') ?: (getenv('GROQ_URL') ?: 'https://api.groq.com/openai/v1'),
         $timeout,
-        $enabled('openai')
-    ),
-    'huggingface' => new HuggingFaceProvider(
-        $huggingFaceKey,
-        $huggingFaceModel,
-        getenv('AI_HUGGINGFACE_URL') ?: 'https://api-inference.huggingface.co',
-        $timeout,
-        $enabled('huggingface')
+        $enabled('groq')
     ),
 ];
 
 $providers = [];
-$priority = getenv('AI_PROVIDER_PRIORITY') ?: 'gemini,openai,huggingface';
+$priority = getenv('AI_PROVIDER_PRIORITY') ?: 'gemini,groq';
 foreach (array_filter(array_map('trim', explode(',', $priority))) as $providerName) {
     if (isset($allProviders[$providerName]) && $enabled($providerName)) {
         $providers[] = $allProviders[$providerName];

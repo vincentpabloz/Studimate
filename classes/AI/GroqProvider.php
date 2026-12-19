@@ -1,6 +1,6 @@
 <?php
 
-class OpenAiProvider implements AiProviderInterface
+class GroqProvider implements AiProviderInterface
 {
     public function __construct(
         private readonly string $apiKey,
@@ -12,7 +12,7 @@ class OpenAiProvider implements AiProviderInterface
 
     public function name(): string
     {
-        return 'openai';
+        return 'groq';
     }
 
     public function isEnabled(): bool

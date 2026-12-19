@@ -11,8 +11,7 @@ classes/AI/
   AiProviderException.php
   AiHttp.php
   GeminiProvider.php
-  OpenAiProvider.php
-  HuggingFaceProvider.php
+  GroqProvider.php
   AiCircuitBreaker.php
   AiResponseCache.php
   AiRateLimiter.php
@@ -42,7 +41,7 @@ The generation endpoint is protected by session authentication and CSRF. Health 
 
 ## Configuration
 
-Copy `.env.example` to `.env` and configure the provider variables. Provider priority is read from `AI_PROVIDER_PRIORITY`. Set `AI_*_ENABLED=false` to disable a provider.
+Copy `.env.example` to `.env` and configure Gemini and GroqCloud credentials. Provider priority is read from `AI_PROVIDER_PRIORITY`. Set `AI_*_ENABLED=false` to disable a provider.
 
 Responses are cached in the system temporary directory for `AI_CACHE_TTL_SECONDS`. Per-user rate limiting uses `AI_RATE_LIMIT_PER_USER_PER_MINUTE`.
 

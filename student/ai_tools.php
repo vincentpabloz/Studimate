@@ -99,20 +99,22 @@ function callGemini(string $system,string $user,string $apiKey,?string &$error=n
 function callAiBackup(string $system,string $user,?string $jsonType,bool &$attempted):?string{
   $attempted=false;
   $aiDir=dirname(__DIR__).DIRECTORY_SEPARATOR.'classes'.DIRECTORY_SEPARATOR.'AI'.DIRECTORY_SEPARATOR;
-  foreach(['AiProviderException.php','AiProviderInterface.php','AiHttp.php','GeminiProvider.php','OpenAiProvider.php','HuggingFaceProvider.php','AiCircuitBreaker.php','AiResponseCache.php','AiRouter.php'] as $file){
+  foreach(['AiProviderException.php','AiProviderInterface.php','AiHttp.php','GeminiProvider.php','GroqProvider.php','AiCircuitBreaker.php','AiResponseCache.php','AiRouter.php'] as $file){
     require_once $aiDir.$file;
   }
   $timeout=max(1,(int)(getenv('AI_TIMEOUT_SECONDS')?:15));
   $enabled=static function(string $name):bool{
     $value=getenv('AI_'.strtoupper($name).'_ENABLED');
-    return $value!==false&&in_array(strtolower(trim($value)),['1','true','yes','on'],true);
+    if($value===false)return in_array($name,['gemini','groq'],true);
+    return in_array(strtolower(trim($value)),['1','true','yes','on'],true);
   };
+  $groqKey=getenv('AI_GROQ_API_KEY')?:(getenv('GROQ_API_KEY')?:(getenv('GROQCLOUD_API_KEY')?:''));
+  $groqModel=getenv('AI_GROQ_MODEL')?:(getenv('GROQ_MODEL')?:'llama-3.3-70b-versatile');
   $providers=[
-    'openai'=>new OpenAiProvider(getenv('AI_OPENAI_API_KEY')?:'',getenv('AI_OPENAI_MODEL')?:'',getenv('AI_OPENAI_URL')?:'https://api.openai.com',$timeout,$enabled('openai')),
-    'huggingface'=>new HuggingFaceProvider(getenv('AI_HUGGINGFACE_API_KEY')?:(getenv('HF_TOKEN')?:''),getenv('AI_HUGGINGFACE_MODEL')?:'',getenv('AI_HUGGINGFACE_URL')?:'https://api-inference.huggingface.co',$timeout,$enabled('huggingface')),
+    'groq'=>new GroqProvider($groqKey,$groqModel,getenv('AI_GROQ_URL')?:(getenv('GROQ_URL')?:'https://api.groq.com/openai/v1'),$timeout,$enabled('groq')),
   ];
   $ordered=[];
-  $priority=getenv('AI_PROVIDER_PRIORITY')?:'gemini,openai,huggingface';
+  $priority=getenv('AI_PROVIDER_PRIORITY')?:'gemini,groq';
   foreach(array_filter(array_map('trim',explode(',',$priority))) as $name){
     if(isset($providers[$name])&&$providers[$name]->isEnabled())$ordered[]=$providers[$name];
   }
@@ -422,7 +424,7 @@ function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $typ
   }
   $requestedMaximum=$type==='explanation'?0:min(25,$maximum);
   $capacity=$type==='explanation'?0:effectiveItemCount($text,25);
-  $count=$type==='explanation'?0:($autoQuiz?max(1,$capacity):$requestedMaximum);
+  $count=$type==='explanation'?0:($autoQuiz?MICRO_MAX_TARGET_UNITS:$requestedMaximum);
   $countError=$type!=='explanation'&&!$autoQuiz&&$requestedMaximum>$capacity
     ?'This lesson can support about '.$capacity.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.'
     :null;
@@ -757,7 +759,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
     if(microWordCount($microSource)<=10){
       $results['microlearning']=['content'=>null,'cached'=>false,'error'=>'We couldn\'t read text from this file.'];
     }else{
-      $microCapacity=max(1,estimateStudyItemCapacity($microSource));
+      $microCapacity=MICRO_MAX_TARGET_UNITS;
       $cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
       if($cachedUnits!==null&&count($cachedUnits)>$microCapacity)$cachedUnits=null;
       if($cachedUnits!==null){
@@ -780,7 +782,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
           $results['microlearning']=['content'=>null,'cached'=>false,'error'=>'We couldn\'t read text from this file.'];
         }else{
           $missing[]='microlearning';
-          $counts['microlearning']=max(1,estimateStudyItemCapacity($microSource));
+          $counts['microlearning']=MICRO_MAX_TARGET_UNITS;
           if($sourceText===null)$sourceText=$microSource;
           $results['microlearning_source']=$microSource;
           $results['microlearning_lesson']=$lesson;
@@ -835,7 +837,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
       if($type==='microlearning'){
         $cached=courseMaterialFindLatest($pdo,(int)$lesson['subject_id'],'microlearning',(string)$lesson['content_hash'],['count_mode'=>'auto']);
         $cachedUnits=$cached?json_decode((string)$cached['content'],true):null;
-        if(!is_array($cachedUnits)||!$cachedUnits||count($cachedUnits)>max(1,estimateStudyItemCapacity(microLessonText($pdo,$userId,$lesson))))continue;
+        if(!is_array($cachedUnits)||!$cachedUnits||count($cachedUnits)>MICRO_MAX_TARGET_UNITS)continue;
         $results[$type]=[
           'content'=>$cachedUnits,'cached'=>true,
           'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>null]],
@@ -1115,7 +1117,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         if(microWordCount($microSource)<=10){
           $outputErrors['microlearning']='We couldn\'t read text from this file.';
         }else{
-          $microCapacity=max(1,estimateStudyItemCapacity($microSource));
+          $microCapacity=MICRO_MAX_TARGET_UNITS;
           $cachedMicroUnits=$force?null:microLoad($pdo,$microLesson,null,'auto');
           if($cachedMicroUnits!==null&&count($cachedMicroUnits)>$microCapacity)$cachedMicroUnits=null;
           if(!$force&&$cachedMicroUnits!==null){
