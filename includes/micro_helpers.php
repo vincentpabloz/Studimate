@@ -5,6 +5,7 @@
 require_once __DIR__ . '/content_reuse_helpers.php';
 require_once __DIR__ . '/generation_count_helpers.php';
 require_once __DIR__ . '/course_materials.php';
+require_once __DIR__ . '/lesson_unit_helpers.php';
 
 const MICRO_MAX_UNITS = 100;
 const MICRO_MAX_TARGET_UNITS = 100;
@@ -43,6 +44,153 @@ function microSplitText(string $text, int $max = 12000): array
     }
     if (trim($buf) !== '') { $parts[] = $buf; }
     return $parts ?: [$text];
+}
+
+function microStudySections(string $text, int $targetCount): array
+{
+    return splitLessonUnits($text, 650, min(10, max(1, $targetCount)));
+}
+
+function microSectionOptions(string $text, int $count, string $countMode): array
+{
+    $model = getenv('GEMINI_MODEL') ?: ($_ENV['GEMINI_MODEL'] ?? '') ?: 'gemini-3.5-flash-lite';
+    return [
+        'source_hash' => hash('sha256', normalizeLessonContent($text)),
+        'source_version' => 1,
+        'source_words' => microWordCount($text),
+        'generation_key' => hash('sha256', json_encode([
+            'type' => 'microlearning',
+            'count' => $count,
+            'count_mode' => $countMode,
+            'model' => $model,
+            'prompt_version' => 1,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)),
+        'language' => 'auto',
+        'material_scope' => 'section',
+        'variant' => ['count_mode' => $countMode],
+    ];
+}
+
+function microFindSectionUnits(PDO $pdo, array $lesson, string $text, int $count, string $countMode, ?array &$reuseInfo = null): ?array
+{
+    $reuseInfo = null;
+    $options = courseMaterialOptionsForSubject(
+        $pdo,
+        (int)$lesson['subject_id'],
+        microSectionOptions($text, $count, $countMode)
+    );
+    $cached = courseMaterialFind($pdo, (int)$lesson['subject_id'], (int)$lesson['id'], 'microlearning', $options);
+    if (!$cached) {
+        getOrCreateLessonEmbedding($pdo, $text, (string)$options['source_hash']);
+        $cached = courseMaterialFind($pdo, (int)$lesson['subject_id'], (int)$lesson['id'], 'microlearning', $options);
+    }
+    if (!$cached) {
+        return null;
+    }
+    $units = microParseUnits((string)$cached['content']);
+    if (!$units || ($countMode === 'fixed' && count($units) < $count)) {
+        return null;
+    }
+    $reuseInfo = [
+        'original_lesson_id' => (int)($cached['original_lesson_id'] ?? $cached['topic_id'] ?? 0),
+        'original_user_id' => (int)($cached['original_user_id'] ?? 0),
+        'match_type' => (string)($cached['match_type'] ?? 'same'),
+        'similarity' => (float)($cached['similarity'] ?? 1.0),
+    ];
+    return array_slice($units, 0, $count);
+}
+
+function microSectionsMatch(PDO $pdo, string $left, string $right): bool
+{
+    $leftHash = hash('sha256', normalizeLessonContent($left));
+    $rightHash = hash('sha256', normalizeLessonContent($right));
+    if (hash_equals($leftHash, $rightHash)) {
+        return true;
+    }
+    $leftWords = microWordCount($left);
+    $rightWords = microWordCount($right);
+    if (!courseMaterialSectionLengthCompatible($leftWords, $rightWords)) {
+        return false;
+    }
+    $leftEmbedding = getOrCreateLessonEmbedding($pdo, $left, $leftHash);
+    $rightEmbedding = getOrCreateLessonEmbedding($pdo, $right, $rightHash);
+    return $leftEmbedding !== null
+        && $rightEmbedding !== null
+        && vectorsAreCompatible($leftEmbedding['vector'], $rightEmbedding['vector'])
+        && embeddingCosineSimilarity($leftEmbedding['vector'], $rightEmbedding['vector']) >= COURSE_MATERIAL_SEMANTIC_THRESHOLD;
+}
+
+function microRebuildLegacySection(PDO $pdo, array $lesson, string $text, int $count, string $countMode, string $apiKey, ?string &$error, ?bool &$wasGenerated = null): bool
+{
+    $error = null;
+    $wasGenerated = false;
+    $programKey = courseMaterialProgramKeyForSubject($pdo, (int)$lesson['subject_id']);
+    $variantKey = courseMaterialVariantKey(['variant' => ['count_mode' => $countMode]]);
+    $query = $pdo->prepare("
+        SELECT DISTINCT mu.id,library.updated_at AS library_updated_at,l.id AS lesson_id,l.title,l.raw_text,l.version,l.content_hash,
+               s.id AS subject_id,s.user_id,u.major
+        FROM program_material_library library
+        JOIN micro_units mu ON mu.source_hash=library.source_hash AND mu.count_mode=?
+        JOIN lessons l ON l.id=mu.lesson_id
+        JOIN subjects s ON s.id=l.subject_id
+        JOIN users u ON u.id=s.user_id
+        WHERE library.program_key=? AND library.material_type='microlearning'
+          AND library.variant_key=? AND library.source_words=0
+          AND library.source_hash<>? AND mu.source_version=l.version
+        ORDER BY library_updated_at DESC
+        LIMIT 100
+    ");
+    $query->execute([$countMode, $programKey, $variantKey, (string)$lesson['content_hash']]);
+    foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        if (courseMaterialProgramKey((string)$row['major']) !== $programKey) {
+            continue;
+        }
+        $candidate = [
+            'id' => (int)$row['lesson_id'],
+            'subject_id' => (int)$row['subject_id'],
+            'user_id' => (int)$row['user_id'],
+            'title' => (string)$row['title'],
+            'raw_text' => (string)$row['raw_text'],
+            'version' => (int)$row['version'],
+            'content_hash' => (string)$row['content_hash'],
+        ];
+        $source = microStudySections(microLessonText($pdo, (int)$candidate['user_id'], $candidate), max(1, $count));
+        foreach ($source as $candidateSection) {
+            if (!microSectionsMatch($pdo, (string)$candidateSection, $text)) {
+                continue;
+            }
+            if (microFindSectionUnits($pdo, $lesson, (string)$candidateSection, $count, $countMode) !== null) {
+                return true;
+            }
+            $raw = microGemini(microBuildPrompt('', (string)$candidateSection, 1, 1, $count, $countMode === 'auto'), $apiKey, $error);
+            if ($raw === null) {
+                return false;
+            }
+            $units = microParseUnits($raw);
+            if (!$units || ($countMode === 'fixed' && count($units) < $count)) {
+                $error = 'The AI reply could not be read as learning units. Please try again.';
+                return false;
+            }
+            $units = array_slice($units, 0, $count);
+            $options = courseMaterialOptionsForSubject(
+                $pdo,
+                (int)$candidate['subject_id'],
+                microSectionOptions((string)$candidateSection, $count, $countMode)
+            );
+            $contentKey = courseMaterialContentKey((int)$candidate['subject_id'], (int)$candidate['id'], 'microlearning', $options);
+            courseMaterialLibraryStore(
+                $pdo,
+                (string)$options['program_key'],
+                $contentKey,
+                'microlearning',
+                $options,
+                json_encode($units, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+            );
+            $wasGenerated = true;
+            return true;
+        }
+    }
+    return false;
 }
 
 function microBuildPrompt(string $title, string $text, int $part, int $parts, int $count, bool $allowFewer = false): string
@@ -180,8 +328,9 @@ function microLessonText(PDO $pdo, int $userId, array $lesson): string
 }
 
 /** Generate units for a lesson with the AI. Returns null and sets $error on failure. */
-function microGenerate(PDO $pdo, int $userId, array $lesson, string $apiKey, ?string &$error = null, ?int $targetCount = null, string $countMode = 'fixed'): ?array
+function microGenerate(PDO $pdo, int $userId, array $lesson, string $apiKey, ?string &$error = null, ?int $targetCount = null, string $countMode = 'fixed', ?array &$reuseStats = null, bool $force = false): ?array
 {
+    $reuseStats = ['reused_sections' => 0, 'generated_sections' => 0, 'rebuilt_legacy_sections' => 0, 'reuse_info' => null];
     if (!in_array($countMode, ['auto', 'fixed'], true)) {
         throw new InvalidArgumentException('Invalid microlearning count mode.');
     }
@@ -202,7 +351,7 @@ function microGenerate(PDO $pdo, int $userId, array $lesson, string $apiKey, ?st
         $error = 'This lesson can support about ' . $capacity . ' reliable microlearning units. Choose Auto or a smaller count, or add more text.';
         return null;
     }
-    $chunks = microSplitText($text);
+    $chunks = microStudySections($text, $targetCount);
     if (count($chunks) > $targetCount) {
         $merged = array_fill(0, $targetCount, '');
         foreach ($chunks as $index => $chunk) {
@@ -218,11 +367,54 @@ function microGenerate(PDO $pdo, int $userId, array $lesson, string $apiKey, ?st
     foreach ($chunks as $i => $chunk) {
         $count = $counts[$i];
         if ($count < 1) { continue; }
-        $raw = microGemini(microBuildPrompt((string)$lesson['title'], $chunk, $i + 1, $n, $count, $autoMode), $apiKey, $error);
+        $sectionReuse = null;
+        $cached = $force ? null : microFindSectionUnits($pdo, $lesson, $chunk, $count, $countMode, $sectionReuse);
+        if ($cached === null && !$force) {
+            $legacyError = null;
+            $legacyGenerated = false;
+            $rebuilt = microRebuildLegacySection($pdo, $lesson, $chunk, $count, $countMode, $apiKey, $legacyError, $legacyGenerated);
+            if ($legacyError !== null) {
+                $error = $legacyError;
+                return null;
+            }
+            if ($legacyGenerated) {
+                $reuseStats['rebuilt_legacy_sections'] = (int)($reuseStats['rebuilt_legacy_sections'] ?? 0) + 1;
+            }
+            if ($rebuilt) {
+                $cached = microFindSectionUnits($pdo, $lesson, $chunk, $count, $countMode, $sectionReuse);
+            }
+        }
+        if ($cached !== null) {
+            foreach ($cached as $unit) { $units[] = $unit; }
+            $reuseStats['reused_sections']++;
+            if (!isset($reuseStats['reuse_info'])) {
+                $reuseStats['reuse_info'] = $sectionReuse;
+            }
+            continue;
+        }
+        $raw = microGemini(microBuildPrompt('', $chunk, 1, 1, $count, $autoMode), $apiKey, $error);
         if ($raw === null) { return null; }
         $parsed = microParseUnits($raw);
         if (!$parsed) { $error = 'The AI reply could not be read as learning units. Please try again.'; return null; }
-        foreach (array_slice($parsed, 0, $count) as $unit) { $units[] = $unit; }
+        $parsed = array_slice($parsed, 0, $count);
+        foreach ($parsed as $unit) { $units[] = $unit; }
+        if ($autoMode || count($parsed) >= $count) {
+            $options = courseMaterialOptionsForSubject(
+                $pdo,
+                (int)$lesson['subject_id'],
+                microSectionOptions($chunk, $count, $countMode)
+            );
+            $contentKey = courseMaterialContentKey((int)$lesson['subject_id'], (int)$lesson['id'], 'microlearning', $options);
+            courseMaterialLibraryStore(
+                $pdo,
+                (string)$options['program_key'],
+                $contentKey,
+                'microlearning',
+                $options,
+                json_encode($parsed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+            );
+        }
+        $reuseStats['generated_sections']++;
     }
     $units = array_slice($units, 0, MICRO_MAX_UNITS);
     if (!$autoMode && count($units) < $targetCount) {

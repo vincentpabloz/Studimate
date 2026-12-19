@@ -71,6 +71,12 @@ function decodeStudyJson(string $content): ?array
     return is_array($decoded) && json_last_error() === JSON_ERROR_NONE ? $decoded : null;
 }
 
+function studyOutputHasChunkedMarker(string $content): bool
+{
+    $data = decodeStudyJson($content);
+    return ($data['_chunked'] ?? false) === true;
+}
+
 function studyIdentity(string $value): string
 {
     $value = preg_replace('/\s+/u', ' ', trim($value));
@@ -98,7 +104,7 @@ function studySentenceCount(string $value): int
     return $parts ? count($parts) : 0;
 }
 
-function validateStudyOutput(string $type, string $content, int $n, bool $allowExtended, ?string &$error = null): ?string
+function validateStudyOutput(string $type, string $content, int $n, bool $allowExtended, ?string &$error = null, ?string $sourceText = null, bool $allowChunked = false): ?string
 {
     $error = null;
     $data = decodeStudyJson($content);
@@ -106,6 +112,7 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         $error = 'The response is not valid study-tool JSON.';
         return null;
     }
+    $isChunked = $allowChunked && ($data['_chunked'] ?? false) === true;
 
     $validSource = static function ($source) use ($allowExtended): bool {
         return $source === 'document' || $allowExtended && $source === 'extended';
@@ -228,15 +235,21 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
         }
         $data = ['topic' => trim($data['topic']), 'flashcards' => $cards];
     } elseif ($type === 'explanation') {
-        if (!is_string($data['overview'] ?? null) || studySentenceCount($data['overview']) < 2 || studySentenceCount($data['overview']) > 5
-            || !isset($data['sections']) || !is_array($data['sections']) || count($data['sections']) < 2 || count($data['sections']) > 7
-            || !isset($data['key_terms']) || !is_array($data['key_terms']) || count($data['key_terms']) < 2 || count($data['key_terms']) > 8
+        $maxOverviewSentences = $isChunked ? 50 : 5;
+        $maxSections = $isChunked ? 70 : 7;
+        $maxKeyTerms = $isChunked ? 80 : 8;
+        $maxBackground = $isChunked ? 40 : 4;
+        $maxTakeaways = $isChunked ? 80 : 8;
+        if (!is_string($data['overview'] ?? null) || studySentenceCount($data['overview']) < 2 || studySentenceCount($data['overview']) > $maxOverviewSentences
+            || !isset($data['sections']) || !is_array($data['sections']) || count($data['sections']) < 2 || count($data['sections']) > $maxSections
+            || !isset($data['key_terms']) || !is_array($data['key_terms']) || count($data['key_terms']) < 2 || count($data['key_terms']) > $maxKeyTerms
             || !isset($data['related_background']) || !is_array($data['related_background'])
-            || !isset($data['takeaways']) || !is_array($data['takeaways']) || count($data['takeaways']) < 3 || count($data['takeaways']) > 8) {
+            || count($data['related_background']) > $maxBackground
+            || !isset($data['takeaways']) || !is_array($data['takeaways']) || count($data['takeaways']) < 3 || count($data['takeaways']) > $maxTakeaways) {
             $error = 'The summary response is missing its overview, organized sections, key terms, or takeaways.';
             return null;
         }
-        if ($data['related_background'] && (count($data['related_background']) < 2 || count($data['related_background']) > 4)) {
+        if ($data['related_background'] && (count($data['related_background']) < 2 || count($data['related_background']) > $maxBackground)) {
             $error = 'The summary response must include 2-4 related background points.';
             return null;
         }
@@ -331,6 +344,9 @@ function validateStudyOutput(string $type, string $content, int $n, bool $allowE
             'related_background' => $background,
             'takeaways' => $takeaways,
         ];
+        if ($isChunked) {
+            $data['_chunked'] = true;
+        }
     } else {
         $error = 'Unsupported study output type.';
         return null;

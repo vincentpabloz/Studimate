@@ -20,6 +20,8 @@ $recommended = [
     'migrate_content_reuse.php',
     'migrate_course_materials.php',
     'migrate_program_materials.php',
+    'migrate_shared_program_material_library.php',
+    'migrate_chunk_material_coverage.php',
     'migrate_study_output_reliability.php',
     'migrate_performance_indexes.php',
 ];

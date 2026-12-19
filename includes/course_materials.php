@@ -1,8 +1,11 @@
 <?php
 
+require_once __DIR__ . '/embedding_helpers.php';
+
 const COURSE_MATERIAL_CACHE_TTL = 600;
 const COURSE_MATERIAL_CACHE_MAX_ITEMS = 24;
 const COURSE_MATERIAL_LOCK_TIMEOUT = 600;
+const COURSE_MATERIAL_SEMANTIC_THRESHOLD = 0.95;
 
 function courseMaterialProgramKey(string $major): string
 {
@@ -65,12 +68,17 @@ function courseMaterialContentKey(int $courseId, int $topicId, string $type, arr
     if ($courseId < 1 || $topicId < 1) {
         throw new InvalidArgumentException('Subject and topic IDs must be positive.');
     }
+    return courseMaterialContentIdentityKey($type, $options);
+}
+
+function courseMaterialContentIdentityKey(string $type, array $options): string
+{
     $programKey = (string)($options['program_key'] ?? '');
     if (!preg_match('/^[a-f0-9]{64}$/i', $programKey)) {
         throw new InvalidArgumentException('A valid program key is required to build a material key.');
     }
     $materialOptions = $options;
-    unset($materialOptions['source_hash'], $materialOptions['source_version'], $materialOptions['variant'], $materialOptions['program_key']);
+    unset($materialOptions['source_hash'], $materialOptions['source_version'], $materialOptions['source_words'], $materialOptions['variant'], $materialOptions['program_key']);
     $identity = [
         'program_key' => $programKey,
         'type' => courseMaterialType($type),
@@ -86,6 +94,13 @@ function courseMaterialContentKey(int $courseId, int $topicId, string $type, arr
 function courseMaterialVariantKey(array $options): string
 {
     return hash('sha256', json_encode($options['variant'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+}
+
+function courseMaterialSectionLengthCompatible(int $leftWords, int $rightWords): bool
+{
+    return $leftWords > 0
+        && $rightWords > 0
+        && min($leftWords, $rightWords) / max($leftWords, $rightWords) >= 0.85;
 }
 
 function courseMaterialCacheAvailable(): bool
@@ -132,6 +147,142 @@ function courseMaterialInvalidate(string $programKey): void
     }
     apcu_delete('materials:program:' . $programKey);
     apcu_delete('materials:index:program:' . $programKey);
+}
+
+function courseMaterialLibraryStore(PDO $pdo, string $programKey, string $contentKey, string $type, array $options, string $content, int $version = 1): void
+{
+    $query = $pdo->prepare('
+        INSERT INTO program_material_library
+            (program_key,content_key,material_type,source_hash,variant_key,content,version,source_words)
+        VALUES (?,?,?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE
+            material_type=VALUES(material_type),
+            source_hash=VALUES(source_hash),
+            variant_key=VALUES(variant_key),
+            content=VALUES(content),
+            version=GREATEST(version,VALUES(version)),
+            source_words=VALUES(source_words),
+            updated_at=CURRENT_TIMESTAMP
+    ');
+    $query->execute([
+        $programKey,
+        $contentKey,
+        courseMaterialType($type),
+        (string)($options['source_hash'] ?? ''),
+        courseMaterialVariantKey($options),
+        $content,
+        max(1, $version),
+        max(0, (int)($options['source_words'] ?? 0)),
+    ]);
+    courseMaterialInvalidate($programKey);
+}
+
+function courseMaterialLibraryFind(PDO $pdo, string $programKey, string $contentKey): ?array
+{
+    $query = $pdo->prepare('
+        SELECT content,version
+        FROM program_material_library
+        WHERE program_key=? AND content_key=?
+        LIMIT 1
+    ');
+    $query->execute([$programKey, $contentKey]);
+    $material = $query->fetch();
+    return $material ?: null;
+}
+
+function courseMaterialFindSemanticLibraryMatch(PDO $pdo, string $type, array $options): ?array
+{
+    if (!in_array($options['material_scope'] ?? 'whole', ['whole', 'section'], true)) {
+        return null;
+    }
+    $programKey = (string)($options['program_key'] ?? '');
+    $sourceHash = (string)($options['source_hash'] ?? '');
+    $sourceWords = (int)($options['source_words'] ?? 0);
+    if ($sourceHash === '' || $sourceWords < 1) {
+        return null;
+    }
+
+    $model = getenv('STUDIMATE_EMBEDDING_MODEL') ?: ($_ENV['STUDIMATE_EMBEDDING_MODEL'] ?? 'nomic-embed-text');
+    $sourceQuery = $pdo->prepare('SELECT embedding_json FROM content_embedding_cache WHERE source_hash=? AND model=?');
+    $sourceQuery->execute([$sourceHash, $model]);
+    $sourceJson = $sourceQuery->fetchColumn();
+    if ($sourceJson === false) {
+        return null;
+    }
+    $sourceVector = json_decode((string)$sourceJson, true);
+    if (!is_array($sourceVector) || count($sourceVector) < 32 || count($sourceVector) > 8192) {
+        return null;
+    }
+    foreach ($sourceVector as $value) {
+        if (!is_numeric($value) || !is_finite((float)$value)) {
+            return null;
+        }
+    }
+    $sourceVector = array_map('floatval', $sourceVector);
+
+    $type = courseMaterialType($type);
+    $variantKey = courseMaterialVariantKey($options);
+    $candidatesQuery = $pdo->prepare('
+        SELECT material.content_key,material.source_hash,material.source_words,embedding.embedding_json
+        FROM program_material_library material
+        JOIN content_embedding_cache embedding ON embedding.source_hash=material.source_hash AND embedding.model=?
+        WHERE material.program_key=?
+          AND material.material_type=?
+          AND material.variant_key=?
+          AND material.source_hash<>?
+        ORDER BY material.updated_at DESC
+        LIMIT 3000
+    ');
+    $candidatesQuery->execute([$model, $programKey, $type, $variantKey, $sourceHash]);
+    $best = null;
+    foreach ($candidatesQuery->fetchAll(PDO::FETCH_ASSOC) as $candidate) {
+        $candidateWords = (int)$candidate['source_words'];
+        if (!courseMaterialSectionLengthCompatible($sourceWords, $candidateWords)) {
+            continue;
+        }
+        $candidateOptions = $options;
+        $candidateOptions['source_hash'] = (string)$candidate['source_hash'];
+        $candidateKey = courseMaterialContentIdentityKey($type, $candidateOptions);
+        if (!hash_equals($candidateKey, (string)$candidate['content_key'])) {
+            continue;
+        }
+        $candidateVector = json_decode((string)$candidate['embedding_json'], true);
+        if (!is_array($candidateVector) || !vectorsAreCompatible($sourceVector, $candidateVector)) {
+            continue;
+        }
+        foreach ($candidateVector as $value) {
+            if (!is_numeric($value) || !is_finite((float)$value)) {
+                continue 2;
+            }
+        }
+        $similarity = embeddingCosineSimilarity($sourceVector, array_map('floatval', $candidateVector));
+        if ($similarity >= COURSE_MATERIAL_SEMANTIC_THRESHOLD
+            && ($best === null || $similarity > $best['similarity'])) {
+            $best = ['content_key' => $candidateKey, 'similarity' => $similarity];
+        }
+    }
+    if ($best === null) {
+        return null;
+    }
+
+    $material = courseMaterialLibraryFind($pdo, $programKey, $best['content_key']);
+    if (!$material) {
+        return null;
+    }
+    $contentKey = courseMaterialContentIdentityKey($type, $options);
+    return [
+        'id' => 0,
+        'content' => (string)$material['content'],
+        'version' => max(1, (int)$material['version']),
+        'content_key' => $contentKey,
+        'storage_table' => 'program_material_library',
+        'course_id' => 0,
+        'topic_id' => 0,
+        'match_type' => 'similar',
+        'similarity' => (float)$best['similarity'],
+        'original_lesson_id' => 0,
+        'original_user_id' => 0,
+    ];
 }
 
 function courseMaterialCacheStore(PDO $pdo, int $courseId, int $topicId, string $type, array $options, string $content, int $version = 1): void
@@ -259,6 +410,21 @@ function courseMaterialRegister(
             updated_at=CURRENT_TIMESTAMP
     ");
     $query->execute([$courseId, $topicId, $programKey, $type, $contentKey, $storageTable, $materialId, $sourceHash, $sourceVersion, $variantKey, max(1, $version)]);
+    $versionQuery = $pdo->prepare('SELECT version FROM course_material_index WHERE program_key=? AND content_key=?');
+    $versionQuery->execute([$programKey, $contentKey]);
+    $materialVersion = max(1, (int)$versionQuery->fetchColumn());
+    $content = courseMaterialLoadIndexedContent($pdo, [
+        'storage_table' => $storageTable,
+        'material_id' => $materialId,
+        'topic_id' => $topicId,
+        'source_hash' => $sourceHash,
+        'source_version' => $sourceVersion,
+        'material_type' => $type,
+        'course_id' => $courseId,
+    ]);
+    if ($content !== null) {
+        courseMaterialLibraryStore($pdo, $programKey, $contentKey, $type, $options, $content, $materialVersion);
+    }
     courseMaterialInvalidate($programKey);
     return $contentKey;
 }
@@ -313,6 +479,26 @@ function courseMaterialFind(
         return $cachedMaterials[$contentKey];
     }
 
+    $libraryMaterial = courseMaterialLibraryFind($pdo, $programKey, $contentKey);
+    if ($libraryMaterial) {
+        $result = [
+            'id' => 0,
+            'content' => (string)$libraryMaterial['content'],
+            'version' => max(1, (int)$libraryMaterial['version']),
+            'content_key' => $contentKey,
+            'storage_table' => 'program_material_library',
+            'course_id' => 0,
+            'topic_id' => 0,
+        ];
+        courseMaterialCacheBucketPut($cacheKey, $contentKey, $result, COURSE_MATERIAL_CACHE_MAX_ITEMS);
+        return $result;
+    }
+
+    $semanticMaterial = courseMaterialFindSemanticLibraryMatch($pdo, $type, $options);
+    if ($semanticMaterial) {
+        return $semanticMaterial;
+    }
+
     $cachedIndex = courseMaterialCacheRead('materials:index:program:' . $programKey);
     $entry = is_array($cachedIndex) ? ($cachedIndex[$contentKey] ?? null) : null;
     if (!is_array($entry)) {
@@ -359,6 +545,33 @@ function courseMaterialFindLatest(
     $programKey = $options['program_key'];
     $type = courseMaterialType($type);
     $variantKey = courseMaterialVariantKey(['variant' => $variant]);
+    $libraryQuery = $pdo->prepare('
+        SELECT content_key,content,version
+        FROM program_material_library
+        WHERE program_key=? AND material_type=? AND source_hash=? AND variant_key=?
+        ORDER BY updated_at DESC,version DESC
+        LIMIT 1
+    ');
+    $libraryQuery->execute([$programKey, $type, $sourceHash, $variantKey]);
+    $libraryMaterial = $libraryQuery->fetch();
+    if ($libraryMaterial) {
+        $contentKey = (string)$libraryMaterial['content_key'];
+        $result = [
+            'id' => 0,
+            'content' => (string)$libraryMaterial['content'],
+            'version' => max(1, (int)$libraryMaterial['version']),
+            'content_key' => $contentKey,
+            'storage_table' => 'program_material_library',
+            'course_id' => 0,
+            'topic_id' => 0,
+        ];
+        courseMaterialCacheBucketPut('materials:program:' . $programKey, $contentKey, $result, COURSE_MATERIAL_CACHE_MAX_ITEMS);
+        return $result;
+    }
+    $semanticMaterial = courseMaterialFindSemanticLibraryMatch($pdo, $type, $options);
+    if ($semanticMaterial) {
+        return $semanticMaterial;
+    }
     $query = $pdo->prepare('
         SELECT course_id,topic_id,program_key,material_type,content_key,storage_table,material_id,source_hash,source_version,version,created_at,updated_at
         FROM course_material_index
@@ -395,6 +608,24 @@ function courseMaterialFindLatest(
     return $result;
 }
 
+function courseMaterialPersistSemanticReuse(array $cached, string $type, callable $saveGenerated): void
+{
+    if (($cached['match_type'] ?? '') !== 'similar') {
+        return;
+    }
+    $content = $cached['content'];
+    if (courseMaterialType($type) === 'microlearning') {
+        $content = json_decode((string)$content, true);
+        if (!is_array($content) || !$content) {
+            throw new RuntimeException('Semantically matched microlearning material has an invalid format.');
+        }
+    }
+    $saved = $saveGenerated($content);
+    if (!is_array($saved) || empty($saved['storage_table']) || empty($saved['material_id'])) {
+        throw new RuntimeException('Semantically reused material could not be saved to subject storage.');
+    }
+}
+
 function getOrGenerateMaterial(
     PDO $pdo,
     int $courseId,
@@ -411,7 +642,14 @@ function getOrGenerateMaterial(
     if (!$forceRegenerate) {
         $cached = courseMaterialFind($pdo, $courseId, $topicId, $type, $options);
         if ($cached) {
-            return ['content' => $cached['content'], 'cached' => true, 'version' => $cached['version']];
+            courseMaterialPersistSemanticReuse($cached, $type, $saveGenerated);
+            return [
+                'content' => $cached['content'],
+                'cached' => true,
+                'version' => $cached['version'],
+                'match_type' => (string)($cached['match_type'] ?? 'same'),
+                'similarity' => (float)($cached['similarity'] ?? 1.0),
+            ];
         }
     }
 
@@ -420,7 +658,14 @@ function getOrGenerateMaterial(
         if (!$forceRegenerate) {
             $cached = courseMaterialFind($pdo, $courseId, $topicId, $type, $options);
             if ($cached) {
-                return ['content' => $cached['content'], 'cached' => true, 'version' => $cached['version']];
+                courseMaterialPersistSemanticReuse($cached, $type, $saveGenerated);
+                return [
+                    'content' => $cached['content'],
+                    'cached' => true,
+                    'version' => $cached['version'],
+                    'match_type' => (string)($cached['match_type'] ?? 'same'),
+                    'similarity' => (float)($cached['similarity'] ?? 1.0),
+                ];
             }
         }
         $content = $generator();

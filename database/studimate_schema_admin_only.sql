@@ -326,6 +326,21 @@ CREATE TABLE `course_material_cache` (
   CONSTRAINT `fk_course_material_cache_topic` FOREIGN KEY (`topic_id`) REFERENCES `lessons` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE `program_material_library` (
+  `program_key` char(64) NOT NULL,
+  `content_key` char(64) NOT NULL,
+  `material_type` varchar(32) NOT NULL,
+  `source_hash` char(64) NOT NULL DEFAULT '',
+  `variant_key` char(64) NOT NULL,
+  `content` longtext NOT NULL,
+  `version` int(11) NOT NULL DEFAULT 1,
+  `source_words` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`program_key`,`content_key`),
+  KEY `idx_program_material_library_lookup` (`program_key`,`material_type`,`source_hash`,`variant_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 ALTER TABLE `activity_log`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_activity_kind` (`kind`,`created_at`);

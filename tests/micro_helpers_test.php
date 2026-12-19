@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../includes/micro_helpers.php';
-require __DIR__ . '/../includes/lesson_unit_helpers.php';
+require_once __DIR__ . '/../includes/lesson_unit_helpers.php';
 
 $json = '[{"title":"Unit one","content":"Short text about one idea.","takeaway":"One idea.","question":"What is it?","options":["A","B","C","D"],"answer":2}]';
 $units = microParseUnits($json);

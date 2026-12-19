@@ -4,6 +4,7 @@ if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/content_helpers.php';
 require __DIR__ . '/../includes/study_helpers.php';
+require_once __DIR__ . '/../includes/study_section_helpers.php';
 require_once __DIR__ . '/../includes/generation_count_helpers.php';
 require_once __DIR__ . '/../includes/lesson_unit_helpers.php';
 require_once __DIR__ . '/../includes/micro_helpers.php';
@@ -303,18 +304,24 @@ function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $
   $materialOptions=[
     'source_hash'=>(string)$lesson['content_hash'],
     'source_version'=>(int)$lesson['version'],
+    'source_words'=>studyWordCount($sourceText),
     'generation_key'=>$generationKey,
     'language'=>'auto',
   ];
   if($courseId>0){
     $indexed=courseMaterialFind($pdo,$courseId,(int)$lesson['id'],$type,$materialOptions);
     $validationError=null;
-    if($indexed&&validateStudyOutput($type,(string)$indexed['content'],$want,$allowExtended,$validationError,$sourceText)!==null
+    if($indexed&&validateStudyOutput($type,(string)$indexed['content'],$want,$allowExtended,$validationError,$sourceText,studyOutputHasChunkedMarker((string)$indexed['content']))!==null
       &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$indexed['content'],$want))){
       if((int)$indexed['course_id']!==$courseId||(int)$indexed['topic_id']!==(int)$lesson['id']){
         persistSharedStudyOutput($pdo,$lesson,$type,$materialOptions,(string)$indexed['content']);
       }
-      $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+      $reuseInfo=[
+        'original_lesson_id'=>(int)($indexed['original_lesson_id']??$lesson['id']),
+        'original_user_id'=>(int)($indexed['original_user_id']??($lesson['user_id']??0)),
+        'match_type'=>(string)($indexed['match_type']??'same'),
+        'similarity'=>(float)($indexed['similarity']??1.0),
+      ];
       return (string)$indexed['content'];
     }
   }
@@ -322,7 +329,7 @@ function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $
   $query->execute([(int)$lesson['id'],$type,$lesson['content_hash'],(int)$lesson['version'],$generationKey]);
   $row=$query->fetch();
   $validationError=null;
-  if($row&&validateStudyOutput($type,(string)$row['content'],$want,$allowExtended,$validationError,$sourceText)!==null
+  if($row&&validateStudyOutput($type,(string)$row['content'],$want,$allowExtended,$validationError,$sourceText,studyOutputHasChunkedMarker((string)$row['content']))!==null
     &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$row['content'],$want))){
     if($courseId>0){
       $idQuery=$pdo->prepare('SELECT id FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=? LIMIT 1');
@@ -330,7 +337,12 @@ function cachedLessonOutput(PDO $pdo,array $lesson,string $type,int $want,bool $
       $materialId=(int)$idQuery->fetchColumn();
       if($materialId>0)courseMaterialRegister($pdo,$courseId,(int)$lesson['id'],$type,$materialOptions,'study_tools',$materialId);
     }
-    $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+    $reuseInfo=[
+      'original_lesson_id'=>(int)($indexed['original_lesson_id']??$lesson['id']),
+      'original_user_id'=>(int)($indexed['original_user_id']??($lesson['user_id']??0)),
+      'match_type'=>(string)($indexed['match_type']??'same'),
+      'similarity'=>(float)($indexed['similarity']??1.0),
+    ];
     return $row['content'];
   }
 
@@ -394,6 +406,229 @@ function generateLessonOutput(string $type,string $text,string $token,int $n,boo
   }
   $error='The study materials could not be verified. Please try generating them again.';
   return null;
+}
+
+function studySectionOptions(string $type,string $text,int $count,bool $allowExtended,string $countMode):array{
+  return[
+    'source_hash'=>lessonUnitSourceHash($text),
+    'source_version'=>1,
+    'source_words'=>studyWordCount($text),
+    'generation_key'=>studyGenerationKey($type,$count,$allowExtended,$count,$countMode),
+    'language'=>'auto',
+    'material_scope'=>'section',
+  ];
+}
+
+function findStudySectionOutput(PDO $pdo,array $lesson,string $type,string $text,int $count,bool $allowExtended,string $countMode):?array{
+  $options=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],studySectionOptions($type,$text,$count,$allowExtended,$countMode));
+  $cached=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$options);
+  if(!$cached){
+    getOrCreateLessonEmbedding($pdo,$text,(string)$options['source_hash']);
+    $cached=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$options);
+  }
+  if(!$cached)return null;
+  $validationError=null;
+  $validated=validateStudyOutput($type,(string)$cached['content'],$count,$allowExtended,$validationError);
+  if($validated===null||($countMode!=='auto'&&!hasRequestedStudyItemCount($type,$validated,$count)))return null;
+  return['content'=>$validated,'options'=>$options,'reuse'=>$cached];
+}
+
+function studySectionsMatch(PDO $pdo,string $left,string $right):bool{
+  $leftHash=lessonUnitSourceHash($left);
+  $rightHash=lessonUnitSourceHash($right);
+  if(hash_equals($leftHash,$rightHash))return true;
+  $leftWords=studyWordCount($left);
+  $rightWords=studyWordCount($right);
+  if(!courseMaterialSectionLengthCompatible($leftWords,$rightWords))return false;
+  $leftEmbedding=getOrCreateLessonEmbedding($pdo,$left,$leftHash);
+  $rightEmbedding=getOrCreateLessonEmbedding($pdo,$right,$rightHash);
+  if(!$leftEmbedding||!$rightEmbedding||!vectorsAreCompatible($leftEmbedding['vector'],$rightEmbedding['vector']))return false;
+  return embeddingCosineSimilarity($leftEmbedding['vector'],$rightEmbedding['vector'])>=COURSE_MATERIAL_SEMANTIC_THRESHOLD;
+}
+
+function generateStudySectionBatch(PDO $pdo,array $lesson,string $type,array $sections,string $token,bool $allowExtended,string $countMode):array{
+  if(!$sections)return['contents'=>[],'generated'=>false,'error'=>null];
+  if(!$token)return['contents'=>[],'generated'=>false,'error'=>'Study material generation is unavailable right now. Please contact the administrator.'];
+  $requests=[];
+  foreach($sections as $key=>$section){
+    [$system,$user]=buildPrompt($type,(string)$section['text'],(int)$section['count'],$allowExtended);
+    $requests[(string)$key]=['system'=>$system,'user'=>$user];
+  }
+  $responses=callGeminiBatch($requests,$token);
+  $contents=[];
+  $errors=[];
+  foreach($sections as $key=>$section){
+    $key=(string)$key;
+    $response=$responses[$key]['content']??null;
+    if($response===null&&(int)($responses[$key]['http_status']??0)!==400){
+      $fallbackAttempted=false;
+      $response=callAiBackup($requests[$key]['system'],$requests[$key]['user'],$type,$fallbackAttempted);
+      if($response===null){
+        $errors[]=$fallbackAttempted?'The study service is temporarily unavailable. Please try again shortly.':($responses[$key]['error']??'The study service did not return usable study materials. Please try again.');
+        continue;
+      }
+    }
+    if($response===null){
+      $errors[]=$responses[$key]['error']??'Study material generation could not be completed. Please try again.';
+      continue;
+    }
+    $validationError=null;
+    $validated=validateStudyOutput($type,$response,(int)$section['count'],$allowExtended,$validationError);
+    if($validated===null){
+      $fallbackAttempted=false;
+      $fallback=callAiBackup($requests[$key]['system'],$requests[$key]['user'],$type,$fallbackAttempted);
+      if($fallback!==null){
+        $fallbackValidationError=null;
+        $validated=validateStudyOutput($type,$fallback,(int)$section['count'],$allowExtended,$fallbackValidationError);
+      }
+      if($validated===null){
+        $errors[]=$fallbackAttempted?'The study materials could not be verified. Please try generating them again.':($validationError??'The study materials could not be verified. Please try again.');
+        continue;
+      }
+    }
+    $contents[$key]=$validated;
+    $options=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],studySectionOptions(
+      $type,
+      (string)$section['text'],
+      (int)$section['count'],
+      $allowExtended,
+      $countMode
+    ));
+    $contentKey=courseMaterialContentKey((int)$lesson['subject_id'],(int)$lesson['id'],$type,$options);
+    courseMaterialLibraryStore($pdo,(string)$options['program_key'],$contentKey,$type,$options,$validated);
+  }
+  return['contents'=>$contents,'generated'=>(bool)$contents,'error'=>$errors?implode(' ',$errors):null];
+}
+
+function rebuildLegacyStudySections(PDO $pdo,array $lesson,string $type,array $targetSections,array $targetCounts,int $requestedCount,string $token,bool $allowExtended,string $countMode,string $fullGenerationKey):array{
+  $programKey=courseMaterialProgramKeyForSubject($pdo,(int)$lesson['subject_id']);
+  $query=$pdo->prepare("
+    SELECT DISTINCT st.id,st.type,st.generation_key,st.source_hash,st.source_version,library.updated_at AS library_updated_at,
+           l.id AS lesson_id,l.title,l.raw_text,l.version,l.content_hash,s.id AS subject_id,s.user_id,u.major
+    FROM program_material_library library
+    JOIN study_tools st ON st.source_hash=library.source_hash AND st.type=?
+    JOIN lessons l ON l.id=st.lesson_id
+    JOIN subjects s ON s.id=l.subject_id
+    JOIN users u ON u.id=s.user_id
+    WHERE library.program_key=? AND library.material_type=? AND library.source_words=0
+      AND library.source_hash<>? AND st.generation_key=? AND st.source_version=l.version
+    ORDER BY library_updated_at DESC
+    LIMIT 100
+  ");
+  $query->execute([$type,$programKey,courseMaterialType($type),(string)$lesson['content_hash'],$fullGenerationKey]);
+  foreach($query->fetchAll(PDO::FETCH_ASSOC) as $candidateRow){
+    if(courseMaterialProgramKey((string)$candidateRow['major'])!==$programKey)continue;
+    $candidateLesson=[
+      'id'=>(int)$candidateRow['lesson_id'],
+      'subject_id'=>(int)$candidateRow['subject_id'],
+      'user_id'=>(int)$candidateRow['user_id'],
+      'title'=>(string)$candidateRow['title'],
+      'raw_text'=>(string)$candidateRow['raw_text'],
+      'version'=>(int)$candidateRow['version'],
+      'content_hash'=>(string)$candidateRow['content_hash'],
+    ];
+    $candidateText=storedLessonSource($pdo,(int)$candidateLesson['user_id'],$candidateLesson);
+    [$candidateText]=limitStudySource($candidateText);
+    $candidateSections=splitStudyMaterialSections($candidateText,$type,$requestedCount);
+    $candidateCounts=$type==='explanation'
+      ?array_fill(0,count($candidateSections),0)
+      :studySectionItemCounts(count($candidateSections),$requestedCount);
+    $toGenerate=[];
+    foreach($candidateSections as $index=>$candidateSection){
+      $candidateCount=(int)($candidateCounts[$index]??0);
+      $matchesTarget=false;
+      foreach($targetSections as $targetIndex=>$targetSection){
+        if($candidateCount!==(int)$targetCounts[$targetIndex])continue;
+        if(studySectionsMatch($pdo,(string)$candidateSection,(string)$targetSection)){
+          $matchesTarget=true;
+          break;
+        }
+      }
+      if(!$matchesTarget)continue;
+      if(findStudySectionOutput($pdo,$lesson,$type,(string)$candidateSection,$candidateCount,$allowExtended,$countMode))continue;
+      $toGenerate['legacy_'.$index]=['text'=>(string)$candidateSection,'count'=>$candidateCount];
+    }
+    if(!$toGenerate)continue;
+    return generateStudySectionBatch($pdo,$candidateLesson,$type,$toGenerate,$token,$allowExtended,$countMode);
+  }
+  return['contents'=>[],'generated'=>false,'error'=>null];
+}
+
+function generateStudyOutputBySections(PDO $pdo,int $userId,array $lesson,string $type,array $source,string $token,bool $allowExtended,string $countMode,bool $force):array{
+  $sections=splitStudyMaterialSections((string)$source['text'],$type,(int)$source['n']);
+  if(!$sections)return['content'=>null,'cached'=>false,'error'=>'The lesson could not be divided into reusable sections.'];
+  $counts=$type==='explanation'?array_fill(0,count($sections),0):studySectionItemCounts(count($sections),(int)$source['n']);
+  $sectionContents=[];
+  $reused=0;
+  $reuseInfo=null;
+  $rebuiltLegacy=0;
+  foreach($sections as $index=>$section){
+    $cached=$force?null:findStudySectionOutput($pdo,$lesson,$type,(string)$section,(int)$counts[$index],$allowExtended,$countMode);
+    if($cached){
+      $sectionContents[$index]=$cached['content'];
+      $reused++;
+      if($reuseInfo===null){
+        $reuse=$cached['reuse'];
+        $reuseInfo=[
+          'original_lesson_id'=>(int)($reuse['original_lesson_id']??$reuse['topic_id']??0),
+          'original_user_id'=>(int)($reuse['original_user_id']??0),
+          'match_type'=>(string)($reuse['match_type']??'same'),
+          'similarity'=>(float)($reuse['similarity']??1.0),
+        ];
+      }
+    }
+  }
+  if($reused<count($sections)&&!$force){
+    $legacy=rebuildLegacyStudySections($pdo,$lesson,$type,$sections,$counts,(int)$source['n'],$token,$allowExtended,$countMode,(string)$source['generation_key']);
+    if($legacy['error']!==null)return['content'=>null,'cached'=>false,'error'=>$legacy['error']];
+    if(!empty($legacy['generated']))$rebuiltLegacy=count($legacy['contents']);
+    foreach($sections as $index=>$section){
+      if(isset($sectionContents[$index]))continue;
+      $cached=findStudySectionOutput($pdo,$lesson,$type,(string)$section,(int)$counts[$index],$allowExtended,$countMode);
+      if($cached){
+        $sectionContents[$index]=$cached['content'];
+        $reused++;
+        if($reuseInfo===null){
+          $reuse=$cached['reuse'];
+          $reuseInfo=[
+            'original_lesson_id'=>(int)($reuse['original_lesson_id']??$reuse['topic_id']??0),
+            'original_user_id'=>(int)($reuse['original_user_id']??0),
+            'match_type'=>(string)($reuse['match_type']??'same'),
+            'similarity'=>(float)($reuse['similarity']??1.0),
+          ];
+        }
+      }
+    }
+  }
+  $missing=[];
+  foreach($sections as $index=>$section){
+    if(!isset($sectionContents[$index]))$missing[$index]=['text'=>(string)$section,'count'=>(int)$counts[$index]];
+  }
+  $generated=false;
+  if($missing){
+    $generation=generateStudySectionBatch($pdo,$lesson,$type,$missing,$token,$allowExtended,$countMode);
+    if($generation['error']!==null)return['content'=>null,'cached'=>false,'error'=>$generation['error']];
+    $sectionContents+=$generation['contents'];
+    $generated=$generation['generated'];
+  }
+  ksort($sectionContents);
+  $content=aggregateStudySectionOutputs($type,array_values($sectionContents));
+  $validationError=null;
+  $validated=$content===null?null:validateStudyOutput($type,$content,(int)$source['n'],$allowExtended,$validationError,null,true);
+  if($validated===null)return['content'=>null,'cached'=>false,'error'=>$validationError??'The section materials could not be combined safely. Please try again.'];
+  if($type!=='explanation'&&$countMode!=='auto'&&!hasRequestedStudyItemCount($type,$validated,(int)$source['n'])){
+    $actualCount=itemCountOf($type,$validated)??0;
+    return['content'=>null,'cached'=>false,'error'=>'These lesson sections can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.'];
+  }
+  return[
+    'content'=>$validated,
+    'cached'=>!$generated&&$rebuiltLegacy===0,
+    'generated_sections'=>$generated?count($missing):0,
+    'reused_sections'=>$reused,
+    'rebuilt_legacy_sections'=>$rebuiltLegacy,
+    'reuse_info'=>$reuseInfo,
+    'error'=>null,
+  ];
 }
 
 function prepareLessonStudySource(PDO $pdo,int $userId,array $lesson,string $type,int $maximum,bool $allowExtended,string $countMode='fixed'):array{
@@ -484,10 +719,10 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
     $reuseInfo=null;
     $content=$force?null:cachedLessonOutput($pdo,$lesson,$type,$source['n'],$allowExtended,$source['generation_key'],$countMode,$reuseInfo);
     if($content===null){
-      if(!$token)return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>'Study material generation is unavailable right now. Please contact the administrator.'];
       $materialOptions=[
         'source_hash'=>(string)$lesson['content_hash'],
         'source_version'=>(int)$lesson['version'],
+        'source_words'=>studyWordCount((string)$source['text']),
         'generation_key'=>$source['generation_key'],
         'language'=>'auto',
       ];
@@ -497,25 +732,39 @@ function getOrGen(PDO $pdo,int $userId,string $type,array $lessons,string $token
         if(!$force){
           $indexed=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions);
           $validationError=null;
-          if($indexed&&validateStudyOutput($type,(string)$indexed['content'],$source['n'],$allowExtended,$validationError,(string)$source['text'])!==null
+          if($indexed&&validateStudyOutput($type,(string)$indexed['content'],$source['n'],$allowExtended,$validationError,(string)$source['text'],studyOutputHasChunkedMarker((string)$indexed['content']))!==null
             &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$indexed['content'],$source['n']))){
             $content=(string)$indexed['content'];
             if((int)$indexed['course_id']!==(int)$lesson['subject_id']||(int)$indexed['topic_id']!==(int)$lesson['id']){
               persistSharedStudyOutput($pdo,$lesson,$type,$materialOptions,$content);
             }
-            $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
+            $reuseInfo=[
+              'original_lesson_id'=>(int)($indexed['original_lesson_id']??$lesson['id']),
+              'original_user_id'=>(int)($indexed['original_user_id']??($lesson['user_id']??0)),
+              'match_type'=>(string)($indexed['match_type']??'same'),
+              'similarity'=>(float)($indexed['similarity']??1.0),
+            ];
           }
         }
         if($content===null){
-          $generationError=null;
-          $content=generateLessonOutput($type,$source['text'],$token,$source['n'],$allowExtended,$generationError,$countMode);
+          $sectionResult=generateStudyOutputBySections($pdo,$userId,$lesson,$type,$source,$token,$allowExtended,$countMode,$force);
+          $content=$sectionResult['content'];
           if($content===null){
-            $reason=$generationError??'Study materials could not be generated. Please try again or contact the administrator.';
+            $reason=$sectionResult['error']??'Study materials could not be generated. Please try again or contact the administrator.';
             return['content'=>null,'cached'=>false,'combined'=>count($lessons)>1,'error'=>$reason];
           }
           courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions,$content);
-          $usedAi=true;
-          $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'generated');
+          if(!empty($sectionResult['cached'])){
+            $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused');
+          }else{
+            $usedAi=true;
+            if((int)($sectionResult['reused_sections']??0)>0){
+              $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused',$sectionResult['reuse_info']??null);
+            }
+            if((int)($sectionResult['generated_sections']??0)>0||(int)($sectionResult['rebuilt_legacy_sections']??0)>0){
+              $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'generated');
+            }
+          }
         }else{
           $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo);
         }
@@ -547,9 +796,6 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
 
   $lesson=$lessons[0];
   $results=[];
-  $requests=[];
-  $sourceData=[];
-  $materialLocks=[];
   foreach($types as $type){
     $maximum=(int)($wanted[$type]??0);
     $countMode=$countModes[$type]??'fixed';
@@ -577,168 +823,77 @@ function getOrGenBatch(PDO $pdo,int $userId,array $types,array $lessons,string $
       ];
       continue;
     }
-    if(!$token){
-      $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'Study material generation is unavailable right now. Please contact the administrator.'];
-      continue;
-    }
-
     $materialOptions=[
       'source_hash'=>(string)$lesson['content_hash'],
       'source_version'=>(int)$lesson['version'],
+      'source_words'=>studyWordCount((string)$source['text']),
       'generation_key'=>$source['generation_key'],
       'language'=>'auto',
     ];
     $materialOptions=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],$materialOptions);
     $contentKey=courseMaterialContentKey((int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions);
+    $lockName=null;
     try{
-      $materialLocks[$type]=courseMaterialAcquireLock($pdo,$contentKey);
+      $lockName=courseMaterialAcquireLock($pdo,$contentKey);
     }catch(RuntimeException $lockError){
       $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$lockError->getMessage()];
       continue;
     }
-    if(!$force){
-      $cached=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions);
-      if($cached&&validateStudyOutput($type,(string)$cached['content'],$source['n'],$allowExtended,$validationError,(string)$source['text'])!==null
-        &&($countMode==='auto'||hasRequestedStudyItemCount($type,(string)$cached['content'],$source['n']))){
-        if((int)$cached['course_id']!==(int)$lesson['subject_id']||(int)$cached['topic_id']!==(int)$lesson['id']){
-          persistSharedStudyOutput($pdo,$lesson,$type,$materialOptions,(string)$cached['content']);
+    try{
+      if(!$force){
+        $reuseInfo=null;
+        $cached=cachedLessonOutput($pdo,$lesson,$type,(int)$source['n'],$allowExtended,(string)$source['generation_key'],$countMode,$reuseInfo);
+        if($cached!==null){
+          $results[$type]=[
+            'content'=>$cached,'cached'=>true,'combined'=>false,
+            'generation_key'=>$source['generation_key'],'n'=>$source['n'],
+            'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo)],
+            'warning'=>$warning,'error'=>null,
+          ];
+          continue;
         }
-        courseMaterialReleaseLock($pdo,$materialLocks[$type]);
-        unset($materialLocks[$type]);
-        $reuseInfo=['original_lesson_id'=>(int)$lesson['id'],'original_user_id'=>(int)($lesson['user_id']??0),'match_type'=>'same','similarity'=>1.0];
-        $results[$type]=[
-          'content'=>(string)$cached['content'],'cached'=>true,'combined'=>false,
-          'generation_key'=>$source['generation_key'],'n'=>$source['n'],
-          'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'reused',$reuseInfo)],
-          'warning'=>$warning,'error'=>null,
-        ];
+      }
+      if(function_exists('set_time_limit'))set_time_limit(600);
+      $sectionResult=generateStudyOutputBySections($pdo,$userId,$lesson,$type,$source,$token,$allowExtended,$countMode,$force);
+      if($sectionResult['content']===null){
+        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$sectionResult['error']??'Study materials could not be generated. Please try again.'];
         continue;
       }
-    }
-    [$system,$user]=buildPrompt($type,$source['text'],$source['n'],$allowExtended);
-    $requests[$type]=['system'=>$system,'user'=>$user];
-    $sourceData[$type]=[
-      'source'=>$source,'count_mode'=>$countMode,
-      'system'=>$system,'user'=>$user,'warning'=>$warning,
-    ];
-  }
-
-  if(!$requests)return $results;
-  if(function_exists('set_time_limit'))set_time_limit(125);
-  $responses=callGeminiBatch($requests,$token);
-  $retryRequests=[];
-  foreach($sourceData as $type=>$data){
-    $response=$responses[$type]['content']??null;
-    if($response===null){
-      if((int)($responses[$type]['http_status']??0)===400){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$responses[$type]['error']??'Study material generation could not be completed. Please try again.'];
-        continue;
+      courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$materialOptions,(string)$sectionResult['content']);
+      $sourceEvents=[];
+      if((int)($sectionResult['reused_sections']??0)>0){
+        $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'reused',$sectionResult['reuse_info']??null);
       }
-      $fallbackAttempted=false;
-      $response=callAiBackup($data['system'],$data['user'],$type,$fallbackAttempted);
-      if($response===null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$fallbackAttempted?'The study service is temporarily unavailable. Please try again shortly.':($responses[$type]['error']??'The study service did not return usable study materials. Please try again.')];
-        continue;
-      }
-    }
-    $validationError=null;
-    $validated=validateStudyOutput($type,$response,(int)$data['source']['n'],$allowExtended,$validationError,(string)$data['source']['text']);
-    if($validated===null){
-      $fallbackAttempted=false;
-      $fallback=callAiBackup($data['system'],$data['user'],$type,$fallbackAttempted);
-      if($fallback!==null){
-        $fallbackValidationError=null;
-        $validated=validateStudyOutput($type,$fallback,(int)$data['source']['n'],$allowExtended,$fallbackValidationError,(string)$data['source']['text']);
-      }
-      if($validated===null&&$fallbackAttempted){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'The study materials could not be verified. Please try generating them again.'];
-        continue;
-      }
-    }
-    if($validated!==null){
-      $countError=null;
-      $actualCount=itemCountOf($type,$validated);
-      if($type==='quiz'&&$actualCount!==null&&!lessonHasEnoughQuizQuestions($actualCount)){
-        $countError='This lesson is too short for a quiz. Add more content.';
-      }
-      if($actualCount!==null&&$actualCount<(int)$data['source']['n']&&$data['count_mode']!=='auto'){
-        if($countError===null) $countError='This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.';
-      }
-      if($countError!==null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$countError];
-      }else{
-        courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,[
-          'source_hash'=>(string)$lesson['content_hash'],
-          'source_version'=>(int)$lesson['version'],
-          'generation_key'=>(string)$data['source']['generation_key'],
-          'language'=>'auto',
-        ],$validated);
-        $results[$type]=[
-          'content'=>$validated,'cached'=>false,'combined'=>false,
-          'generation_key'=>$data['source']['generation_key'],'n'=>$data['source']['n'],
-          'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'generated')],
-          'warning'=>$data['warning'],'error'=>null,
-        ];
-      }
-      continue;
-    }
-    $retryRequests[$type]=[
-      'system'=>$data['system'],
-      'user'=>$data['user']."\n\nYour previous response failed validation: ".$validationError." Return a corrected JSON response, with no markdown or extra text.",
-    ];
-  }
-
-  if($retryRequests){
-    $retryResponses=callGeminiBatch($retryRequests,$token);
-    foreach($retryRequests as $type=>$request){
-      $response=$retryResponses[$type]['content']??null;
-      if($response===null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>$retryResponses[$type]['error']??'The study service did not return usable study materials. Please try again.'];
-        continue;
-      }
-      $data=$sourceData[$type];
-      $validationError=null;
-      $validated=validateStudyOutput($type,$response,(int)$data['source']['n'],$allowExtended,$validationError,(string)$data['source']['text']);
-      if($validated===null){
-        $results[$type]=['content'=>null,'cached'=>false,'combined'=>false,'error'=>'The study materials could not be verified. Please try generating them again.'];
-        continue;
-      }
-      $actualCount=itemCountOf($type,$validated);
-      if($type==='quiz'&&$actualCount!==null&&!lessonHasEnoughQuizQuestions($actualCount)){
-        $results[$type]=[
-          'content'=>null,'cached'=>false,'combined'=>false,
-          'error'=>'This lesson is too short for a quiz. Add more content.',
-        ];
-        continue;
-      }
-      if($actualCount!==null&&$actualCount<(int)$data['source']['n']&&$data['count_mode']!=='auto'){
-        $results[$type]=[
-          'content'=>null,'cached'=>false,'combined'=>false,
-          'error'=>'This lesson can support about '.$actualCount.' reliable '.($type==='quiz'?'questions':'flashcards').'. Choose Auto or a smaller count, or add more text.',
-        ];
-        continue;
+      if((int)($sectionResult['generated_sections']??0)>0
+        ||(int)($sectionResult['rebuilt_legacy_sections']??0)>0
+        ||!$sourceEvents){
+        $sourceEvents[]=contentReuseAiSourceEvent($pdo,$lesson,'generated');
       }
       $results[$type]=[
-        'content'=>$validated,'cached'=>false,'combined'=>false,
-        'generation_key'=>$data['source']['generation_key'],'n'=>$data['source']['n'],
-        'source_events'=>[contentReuseAiSourceEvent($pdo,$lesson,'generated')],
-        'warning'=>$data['warning'],'error'=>null,
+        'content'=>$sectionResult['content'],
+        'cached'=>(bool)$sectionResult['cached'],
+        'combined'=>false,
+        'generation_key'=>$source['generation_key'],
+        'n'=>$source['n'],
+        'source_events'=>$sourceEvents,
+        'warning'=>$warning,
+        'reused_sections'=>(int)($sectionResult['reused_sections']??0),
+        'generated_sections'=>(int)($sectionResult['generated_sections']??0),
+        'rebuilt_legacy_sections'=>(int)($sectionResult['rebuilt_legacy_sections']??0),
+        'partial_reuse'=>(int)($sectionResult['reused_sections']??0)>0
+          &&((int)($sectionResult['generated_sections']??0)>0||(int)($sectionResult['rebuilt_legacy_sections']??0)>0),
+        'error'=>null,
       ];
-      courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,[
-        'source_hash'=>(string)$lesson['content_hash'],
-        'source_version'=>(int)$lesson['version'],
-        'generation_key'=>(string)$data['source']['generation_key'],
-        'language'=>'auto',
-      ],$validated);
+    }finally{
+      if($lockName!==null)courseMaterialReleaseLock($pdo,$lockName);
     }
   }
-  foreach($materialLocks as $lockName)courseMaterialReleaseLock($pdo,$lockName);
   return $results;
 }
 
 function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,string $token,bool $force,array $wanted,bool $allowExtended,array $countModes):array{
   $normalTypes=array_values(array_intersect($types,['explanation','quiz','flashcard']));
-  $results=$normalTypes?getOrGenBatch($pdo,$userId,$normalTypes,[$lesson],'',$force,$wanted,$allowExtended,$countModes):[];
+  $results=$normalTypes?getOrGenBatch($pdo,$userId,$normalTypes,[$lesson],$token,$force,$wanted,$allowExtended,$countModes):[];
   $missing=[];
   $counts=[];
   $sourceText=null;
@@ -762,31 +917,58 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
       $microCapacity=MICRO_MAX_TARGET_UNITS;
       $cachedUnits=$force?null:microLoad($pdo,$lesson,null,'auto');
       if($cachedUnits!==null&&count($cachedUnits)>$microCapacity)$cachedUnits=null;
-      if($cachedUnits!==null){
-        $match=contentReuseFindBestMatch($pdo,$lesson,(int)$lesson['subject_id']);
-        $reuse=$match?[
-          'original_lesson_id'=>(int)$match['id'],
-          'original_user_id'=>(int)$match['user_id'],
-          'match_type'=>(string)$match['match_type'],
-          'similarity'=>(float)$match['similarity'],
-        ]:null;
-        $results['microlearning']=[
-          'content'=>$cachedUnits,
-          'cached'=>true,
-          'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>$reuse]],
-          'error'=>null,
-        ];
-      }else{
-        $microSource=microLessonText($pdo,$userId,$lesson);
-        if(microWordCount($microSource)<=10){
-          $results['microlearning']=['content'=>null,'cached'=>false,'error'=>'We couldn\'t read text from this file.'];
+      $microOptions=[
+        'source_hash'=>(string)$lesson['content_hash'],
+        'source_version'=>(int)($lesson['version']??1),
+        'variant'=>['count_mode'=>'auto'],
+      ];
+      $microOptions=courseMaterialOptionsForSubject($pdo,(int)$lesson['subject_id'],$microOptions);
+      $microKey=courseMaterialContentKey((int)$lesson['subject_id'],(int)$lesson['id'],'microlearning',$microOptions);
+      $microLock=null;
+      try{
+        $microLock=courseMaterialAcquireLock($pdo,$microKey);
+        if(!$force)$cachedUnits=microLoad($pdo,$lesson,null,'auto');
+        if($cachedUnits!==null&&count($cachedUnits)<=$microCapacity){
+          $results['microlearning']=[
+            'content'=>$cachedUnits,
+            'cached'=>true,
+            'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>null]],
+            'error'=>null,
+          ];
         }else{
-          $missing[]='microlearning';
-          $counts['microlearning']=MICRO_MAX_TARGET_UNITS;
-          if($sourceText===null)$sourceText=$microSource;
-          $results['microlearning_source']=$microSource;
-          $results['microlearning_lesson']=$lesson;
+          $generationError=null;
+          $reuseStats=[];
+          $units=microGenerate($pdo,$userId,$lesson,$token,$generationError,null,'auto',$reuseStats,$force);
+          if($units===null){
+            $results['microlearning']=['content'=>null,'cached'=>false,'error'=>$generationError??'Study materials could not be generated. Please try again.'];
+          }else{
+            microSave($pdo,$lesson,$units,'auto');
+            $reusedSections=(int)($reuseStats['reused_sections']??0);
+            $generatedSections=(int)($reuseStats['generated_sections']??0);
+            $rebuiltLegacySections=(int)($reuseStats['rebuilt_legacy_sections']??0);
+            $microEvents=[];
+            if($reusedSections>0){
+              $microEvents[]=['lesson'=>$lesson,'event'=>'reused','reuse'=>$reuseStats['reuse_info']??null];
+            }
+            if($generatedSections>0||$rebuiltLegacySections>0||!$microEvents){
+              $microEvents[]=['lesson'=>$lesson,'event'=>'generated','reuse'=>null];
+            }
+            $results['microlearning']=[
+              'content'=>$units,
+              'cached'=>$generatedSections===0&&$rebuiltLegacySections===0,
+              'source_events'=>$microEvents,
+              'reused_sections'=>$reusedSections,
+              'generated_sections'=>$generatedSections,
+              'rebuilt_legacy_sections'=>$rebuiltLegacySections,
+              'partial_reuse'=>$reusedSections>0&&($generatedSections>0||$rebuiltLegacySections>0),
+              'error'=>null,
+            ];
+          }
         }
+      }catch(RuntimeException $microError){
+        $results['microlearning']=['content'=>null,'cached'=>false,'error'=>$microError->getMessage()];
+      }finally{
+        if($microLock!==null)courseMaterialReleaseLock($pdo,$microLock);
       }
     }
   }
@@ -810,6 +992,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
       $options=[
         'source_hash'=>(string)$lesson['content_hash'],
         'source_version'=>(int)$lesson['version'],
+        'source_words'=>studyWordCount((string)$source['text']),
         'generation_key'=>(string)$source['generation_key'],
         'language'=>'auto',
       ];
@@ -838,16 +1021,22 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
         $cached=courseMaterialFindLatest($pdo,(int)$lesson['subject_id'],'microlearning',(string)$lesson['content_hash'],['count_mode'=>'auto']);
         $cachedUnits=$cached?json_decode((string)$cached['content'],true):null;
         if(!is_array($cachedUnits)||!$cachedUnits||count($cachedUnits)>MICRO_MAX_TARGET_UNITS)continue;
+        $reuse=($cached['match_type']??'')==='similar'?[
+          'original_lesson_id'=>(int)($cached['original_lesson_id']??0),
+          'original_user_id'=>(int)($cached['original_user_id']??0),
+          'match_type'=>'similar',
+          'similarity'=>(float)($cached['similarity']??0),
+        ]:null;
         $results[$type]=[
           'content'=>$cachedUnits,'cached'=>true,
-          'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>null]],
+          'source_events'=>[['lesson'=>$lesson,'event'=>'reused','reuse'=>$reuse]],
           'error'=>null,
         ];
       }else{
         $source=$results[$type]['bundle_source'];
         $cached=courseMaterialFind($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,$options);
         $validationError=null;
-        if(!$cached||validateStudyOutput($type,(string)$cached['content'],(int)$source['n'],$allowExtended,$validationError,(string)$source['text'])===null)continue;
+        if(!$cached||validateStudyOutput($type,(string)$cached['content'],(int)$source['n'],$allowExtended,$validationError,(string)$source['text'],studyOutputHasChunkedMarker((string)$cached['content']))===null)continue;
         if((int)$cached['course_id']!==(int)$lesson['subject_id']||(int)$cached['topic_id']!==(int)$lesson['id']){
           persistSharedStudyOutput($pdo,$lesson,$type,$options,(string)$cached['content']);
         }
@@ -903,6 +1092,7 @@ function getOrGenStudyBundle(PDO $pdo,int $userId,array $types,array $lesson,str
         courseMaterialCacheStore($pdo,(int)$lesson['subject_id'],(int)$lesson['id'],$type,[
           'source_hash'=>(string)$lesson['content_hash'],
           'source_version'=>(int)$lesson['version'],
+          'source_words'=>studyWordCount((string)$source['text']),
           'generation_key'=>(string)$source['generation_key'],
           'language'=>'auto',
         ],(string)$result['content']);
@@ -996,7 +1186,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           !hash_equals((string)$pending['content_hash'],(string)$pendingLesson['content_hash'])||
           (int)$pending['source_version']!==(int)$pendingLesson['version']||
           empty($pending['generation_key'])||
-          validateStudyOutput($type,(string)($pending['content']??''),(int)($pending['n']??($wanted[$type]??0)),!empty($pending['allow_extended']),$pendingValidationError,$pendingSource)===null){
+          validateStudyOutput($type,(string)($pending['content']??''),(int)($pending['n']??($wanted[$type]??0)),!empty($pending['allow_extended']),$pendingValidationError,$pendingSource,studyOutputHasChunkedMarker((string)($pending['content']??'')))===null){
           continue;
         }
         $token=$postedTokens[$type]??'';
@@ -1132,10 +1322,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             logActivity($pdo,(int)$uid,'microlearning','cache');
             $microlearningStatus='Saved units reused';
             $wasCached=true;
-          }elseif(!$AI_KEY){
-            $outputErrors['microlearning']='Study material generation is unavailable right now. Please contact the administrator.';
           }else{
             $generationError=null;
+            $sectionReuseStats=[];
             $materialResult=getOrGenerateMaterial(
               $pdo,
               (int)$microLesson['subject_id'],
@@ -1146,8 +1335,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                 'source_version'=>(int)($microLesson['version']??1),
                 'variant'=>['count_mode'=>'auto'],
               ],
-              static function() use ($pdo,$uid,$microLesson,$AI_KEY,&$generationError){
-                return microGenerate($pdo,(int)$uid,$microLesson,$AI_KEY,$generationError,null,'auto');
+              static function() use ($pdo,$uid,$microLesson,$AI_KEY,&$generationError,&$sectionReuseStats,$force){
+                return microGenerate($pdo,(int)$uid,$microLesson,$AI_KEY,$generationError,null,'auto',$sectionReuseStats,$force);
               },
               static function(array $units) use ($pdo,$microLesson){
                 microSave($pdo,$microLesson,$units,'auto');
@@ -1158,17 +1347,26 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
               $force
             );
             $generated=$materialResult['content'];
-            logActivity($pdo,(int)$uid,'microlearning',!empty($materialResult['cached'])?'cache':'ai',$generated===null?'error':'ok',$generationError);
+            $generatedSections=(int)($sectionReuseStats['generated_sections']??0);
+            $rebuiltLegacySections=(int)($sectionReuseStats['rebuilt_legacy_sections']??0);
+            $reusedSections=(int)($sectionReuseStats['reused_sections']??0);
+            $sectionsOnlyReused=$generated!==null&&$generatedSections===0&&$rebuiltLegacySections===0&&$reusedSections>0;
+            logActivity($pdo,(int)$uid,'microlearning',(!empty($materialResult['cached'])||$sectionsOnlyReused)?'cache':'ai',$generated===null?'error':'ok',$generationError);
             if($generated===null){
               $outputErrors['microlearning']=$generationError??'AI could not generate the units. Try again.';
-            }elseif(!empty($materialResult['cached'])){
-              contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','reused');
+            }elseif(!empty($materialResult['cached'])||$sectionsOnlyReused){
+              contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','reused',$sectionReuseStats['reuse_info']??null);
               $microlearningStatus='Saved units reused';
               $wasCached=true;
             }else{
-              contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','generated');
+              if($reusedSections>0){
+                contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','reused',$sectionReuseStats['reuse_info']??null);
+              }
+              if($generatedSections>0||$rebuiltLegacySections>0){
+                contentReuseRecordLessonEvent($pdo,$microLesson,'microlearning','generated');
+              }
               if($force)microResetProgress($pdo,(int)$uid,$microLesson,count($generated),'auto');
-              $microlearningStatus='Generated and saved';
+              $microlearningStatus=($reusedSections>0?'Partially reused and generated':'Generated and saved');
             }
           }
         }

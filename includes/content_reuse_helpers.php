@@ -200,7 +200,7 @@ function contentReuseFindReusableOutput(PDO $pdo, array $lesson, string $type, ?
         $content = (string)$candidate['content'];
         $validationError = null;
         if (function_exists('validateStudyOutput')
-            && validateStudyOutput($type, $content, $want ?? 15, $allowExtended, $validationError) === null) {
+            && validateStudyOutput($type, $content, $want ?? 15, $allowExtended, $validationError, null, studyOutputHasChunkedMarker($content)) === null) {
             continue;
         }
         return [

@@ -284,6 +284,21 @@ CREATE TABLE IF NOT EXISTS micro_units (
     FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS program_material_library (
+    program_key CHAR(64) NOT NULL,
+    content_key CHAR(64) NOT NULL,
+    material_type VARCHAR(32) NOT NULL,
+    source_hash CHAR(64) NOT NULL DEFAULT '',
+    variant_key CHAR(64) NOT NULL,
+    content LONGTEXT NOT NULL,
+    version INT NOT NULL DEFAULT 1,
+    source_words INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (program_key, content_key),
+    KEY idx_program_material_library_lookup (program_key, material_type, source_hash, variant_key)
+);
+
 CREATE TABLE IF NOT EXISTS micro_progress (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
