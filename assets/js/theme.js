@@ -41,14 +41,14 @@
   function getSavedPalette() {
     try {
       const palette = localStorage.getItem(paletteStorageKey);
-      return palettes.includes(palette) ? palette : 'blue';
+      return palettes.includes(palette) ? palette : 'lavender';
     } catch (error) {
-      return 'blue';
+      return 'lavender';
     }
   }
 
   function applyPalette(palette) {
-    const selectedPalette = palettes.includes(palette) ? palette : 'blue';
+    const selectedPalette = palettes.includes(palette) ? palette : 'lavender';
     root.dataset.palette = selectedPalette;
     document.querySelectorAll('[data-theme-palette]').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.themePalette === selectedPalette));
