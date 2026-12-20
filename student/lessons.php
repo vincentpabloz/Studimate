@@ -7,6 +7,8 @@ require __DIR__ . '/../includes/embedding_helpers.php';
 require_once __DIR__ . '/../includes/lesson_generation_flow.php';
 require_once __DIR__ . '/../includes/content_reuse_helpers.php';
 require_once __DIR__ . '/../includes/page_layout.php';
+require_once __DIR__ . '/../includes/course_helpers.php';
+require_once __DIR__ . '/../includes/user_activity_helpers.php';
 $uid=$_SESSION['user_id'];$base='../';
 $csrfToken=$_SESSION['csrf_token']??bin2hex(random_bytes(32));
 $_SESSION['csrf_token']=$csrfToken;
@@ -19,7 +21,7 @@ $redirectToGeneration=static function(int $lessonId,array $types):void{
 $sid=(int)($_GET['subject_id']??0);
 if(!$sid){header("Location: subjects.php");exit;}
 
-$subStmt=$pdo->prepare("SELECT * FROM subjects WHERE id=? AND user_id=?");
+$subStmt=$pdo->prepare("SELECT * FROM subjects WHERE id=? AND user_id=? AND archived_at IS NULL");
 $subStmt->execute([$sid,$uid]);
 $sub=$subStmt->fetch();
 if(!$sub){header("Location: subjects.php");exit;}
@@ -29,21 +31,46 @@ $err=$_SESSION['upload_error']??'';$success=$_SESSION['upload_success']??'';$reu
 unset($_SESSION['upload_error'],$_SESSION['upload_success']);
 $editLesson=null;
 if(!empty($_GET['edit'])){
-  $editQuery=$pdo->prepare('SELECT l.* FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=?');
+  $editQuery=$pdo->prepare('SELECT l.* FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
   $editQuery->execute([(int)$_GET['edit'],$sid,$uid]);
   $editLesson=$editQuery->fetch()?:null;
 }
 if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!hash_equals($csrfToken,(string)($_POST['csrf_token']??''))){$err='Your session expired. Reload and try again.';}
+  elseif(($_POST['action']??'')==='archive_lesson'){
+    $lessonId=(int)($_POST['lesson_id']??0);
+    $lessonQuery=$pdo->prepare('SELECT l.title FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
+    $lessonQuery->execute([$lessonId,$sid,$uid]);
+    $lessonTitle=$lessonQuery->fetchColumn();
+    if($lessonTitle===false){
+      $err='Lesson not found or already archived.';
+    }else{
+      $archive=$pdo->prepare('UPDATE lessons SET archived_at=NOW() WHERE id=? AND subject_id=? AND archived_at IS NULL');
+      $archive->execute([$lessonId,$sid]);
+      if($archive->rowCount()!==1){
+        $err='The lesson could not be archived.';
+      }else{
+        recordUserActivity($pdo,$uid,'archive','lesson',$lessonId,'Archived lesson: '.$lessonTitle);
+        header('Location: lessons.php?subject_id='.$sid.'&archived=1');exit;
+      }
+    }
+  }
   elseif(($_POST['action']??'')==='delete_lesson'){
-    $delete=$pdo->prepare('DELETE l FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=?');
+    $lessonQuery=$pdo->prepare('SELECT l.title FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
+    $lessonQuery->execute([(int)($_POST['lesson_id']??0),$sid,$uid]);
+    $lessonTitle=$lessonQuery->fetchColumn();
+    $delete=$pdo->prepare('DELETE l FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
     $delete->execute([(int)($_POST['lesson_id']??0),$sid,$uid]);
-    header('Location: lessons.php?subject_id='.$sid.'&deleted=1');
-    exit;
+    if($lessonTitle!==false&&$delete->rowCount()===1){
+      recordUserActivity($pdo,$uid,'delete','lesson',(int)($_POST['lesson_id']??0),'Deleted lesson: '.$lessonTitle);
+      header('Location: lessons.php?subject_id='.$sid.'&deleted=1');
+      exit;
+    }
+    $err='The lesson could not be deleted.';
   }
   elseif(($_POST['action']??'')==='update_lesson'){
     $lessonId=(int)($_POST['lesson_id']??0);
-    $currentQuery=$pdo->prepare('SELECT l.* FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=?');
+    $currentQuery=$pdo->prepare('SELECT l.* FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
     $currentQuery->execute([$lessonId,$sid,$uid]);
     $current=$currentQuery->fetch();
     $title=trim($_POST['title']??'');
@@ -52,10 +79,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     elseif($title===''||$text===''){$err='Lesson title and content are required.';$editLesson=$current;}
     else{
       $hashes=lessonContentHashes($text);
-      $duplicate=$pdo->prepare('SELECT id,title FROM lessons WHERE normalized_content_hash=? AND id<>? AND subject_id IN (SELECT id FROM subjects WHERE user_id=?) LIMIT 1');
+      $duplicate=$pdo->prepare('SELECT id,title FROM lessons WHERE normalized_content_hash=? AND id<>? AND archived_at IS NULL AND subject_id IN (SELECT id FROM subjects WHERE user_id=? AND archived_at IS NULL) LIMIT 1');
       $duplicate->execute([$hashes['normalized_content_hash'],$lessonId,$uid]);
       $duplicateLesson=$duplicate->fetch();
-      $titleCheck=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=? AND id<>?');
+      $titleCheck=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=? AND id<>? AND archived_at IS NULL');
       $titleCheck->execute([$sid,$title,$lessonId]);
       if($duplicateLesson){$err='This content already exists in another lesson: '.htmlspecialchars($duplicateLesson['title']).'. Reuse that lesson instead.';$editLesson=$current;}
       elseif($titleCheck->fetch()){$err='A lesson with that title already exists.';$editLesson=$current;}
@@ -66,6 +93,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           $version=(int)$current['version']+1;
           $update=$pdo->prepare('UPDATE lessons SET title=?,raw_text=?,content_hash=?,normalized_content_hash=?,version=? WHERE id=?');
           $update->execute([$title,$text,$hashes['content_hash'],$hashes['normalized_content_hash'],$version,$lessonId]);
+          recordUserActivity($pdo,$uid,'update','lesson',$lessonId,'Updated lesson: '.$title);
           if($contentChanged){
             saveLessonKnowledgeChunks($pdo,$uid,$lessonId,$version,$hashes['normalized_content']);
             $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
@@ -94,7 +122,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $success='This content is similar to a lesson you already have. Reusing the existing lesson.';
       unset($_SESSION['pending_lesson']);
     }else{
-      $titleCheck=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=?');
+      $titleCheck=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=? AND archived_at IS NULL');
       $titleCheck->execute([$sid,$pending['title']]);
       if($titleCheck->fetch()){$err='A lesson with that title already exists.';}
       else{
@@ -102,6 +130,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         $insert=$pdo->prepare('INSERT INTO lessons (subject_id,title,raw_text,content_hash,normalized_content_hash,version) VALUES (?,?,?,?,?,1)');
         $insert->execute([$sid,$pending['title'],$pending['text'],$hashes['content_hash'],$hashes['normalized_content_hash']]);
         $newLessonId=(int)$pdo->lastInsertId();
+        recordUserActivity($pdo,$uid,'create','lesson',$newLessonId,'Added lesson: '.$pending['title'].' ('.$sub['subject_name'].')');
         saveLessonKnowledgeChunks($pdo,$uid,$newLessonId,1,$hashes['normalized_content']);
         $embedding=getOrCreateLessonEmbedding($pdo,$hashes['normalized_content'],$hashes['content_hash']);
         if($embedding)saveLessonEmbedding($pdo,$newLessonId,$hashes['content_hash'],$embedding);
@@ -126,7 +155,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     elseif(!$text){$err='Lesson content is required.';}
     else{
       $hashes=lessonContentHashes($text);
-      $duplicate=$pdo->prepare('SELECT l.id,l.title,s.subject_name FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? AND l.normalized_content_hash=? ORDER BY l.id LIMIT 1');
+      $duplicate=$pdo->prepare('SELECT l.id,l.title,s.subject_name FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL AND l.normalized_content_hash=? ORDER BY l.id LIMIT 1');
       $duplicate->execute([$uid,$hashes['normalized_content_hash']]);
       $reusedLesson=$duplicate->fetch()?:null;
       if($reusedLesson){
@@ -140,13 +169,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
           $token=bin2hex(random_bytes(24));
           $_SESSION['pending_lesson']=['token'=>$token,'title'=>$title,'text'=>$text,'similar'=>$similarLesson,'subject_id'=>$sid,'generate_types'=>$saveAndGenerate?$generationTypes:[]];
         }else{
-          $chk=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=?');
+          $chk=$pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=? AND archived_at IS NULL');
           $chk->execute([$sid,$title]);
           if($chk->fetch()){$err='A lesson with that title already exists.';}
           else{
             $ins=$pdo->prepare('INSERT INTO lessons (subject_id,title,raw_text,content_hash,normalized_content_hash,version) VALUES (?,?,?,?,?,1)');
             $ins->execute([$sid,$title,$text,$hashes['content_hash'],$hashes['normalized_content_hash']]);
             $newLessonId=(int)$pdo->lastInsertId();
+            recordUserActivity($pdo,$uid,'create','lesson',$newLessonId,'Added lesson: '.$title.' ('.$sub['subject_name'].')');
             saveLessonKnowledgeChunks($pdo,$uid,$newLessonId,1,$hashes['normalized_content']);
             if($embedding)saveLessonEmbedding($pdo,$newLessonId,$hashes['content_hash'],$embedding);
             contentReuseEnsureTopicGroup($pdo,$newLessonId);
@@ -168,7 +198,7 @@ $lessons=$pdo->prepare("
     (SELECT ROUND(score*100/total) FROM quiz_results WHERE lesson_id=l.id AND user_id=? AND total>0 ORDER BY taken_at ASC,id ASC LIMIT 1) as first_score,
     (SELECT ROUND(score*100/total) FROM quiz_results WHERE lesson_id=l.id AND user_id=? AND total>0 ORDER BY taken_at DESC,id DESC LIMIT 1) as latest_score,
     (SELECT COUNT(*) FROM quiz_results WHERE lesson_id=l.id AND user_id=? AND total>0) as attempts
-  FROM lessons l WHERE l.subject_id=? ORDER BY l.uploaded_at DESC
+  FROM lessons l WHERE l.subject_id=? AND l.archived_at IS NULL ORDER BY l.uploaded_at DESC
 ");
 $lessons->execute([$uid,$uid,$uid,$sid]);$lessonList=$lessons->fetchAll();
 
@@ -196,6 +226,14 @@ include __DIR__ . '/../includes/sidebar.php';
         <a class="subject-card-menu-item" href="subjects.php?edit_subject=<?=$sid?>" aria-label="Edit <?=htmlspecialchars($sub['subject_name'],ENT_QUOTES)?>">
           <i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>
         </a>
+        <form method="POST" action="subjects.php" onsubmit="return confirm('Archive <?=htmlspecialchars(addslashes($sub['subject_name']))?> and all its lessons? You can restore them from History.');">
+          <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+          <input type="hidden" name="action" value="archive">
+          <input type="hidden" name="subject_id" value="<?=$sid?>">
+          <button type="submit" class="subject-card-menu-item" aria-label="Archive <?=htmlspecialchars($sub['subject_name'],ENT_QUOTES)?>">
+            <i class="fas fa-box-archive" aria-hidden="true"></i><span>Archive</span>
+          </button>
+        </form>
         <form method="POST" action="subjects.php" class="subject-delete-form"
               data-confirm-message="<?=htmlspecialchars('Delete "'.$sub['subject_name'].'"? This removes only this subject and its lessons.',ENT_QUOTES,'UTF-8')?>">
           <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
@@ -241,6 +279,9 @@ include __DIR__ . '/../includes/sidebar.php';
   <?php if(isset($_GET['deleted'])):?>
   <div class="alert alert-danger mb-4"><i class="fas fa-trash"></i>Lesson deleted.</div>
   <?php endif;?>
+  <?php if(isset($_GET['archived'])):?>
+  <div class="alert alert-success mb-4"><i class="fas fa-box-archive" aria-hidden="true"></i>Lesson moved to History. You can restore it from Archive.</div>
+  <?php endif;?>
   <?php if($similarLesson&&$pendingLesson):?>
   <div class="alert alert-warning"><i class="fas fa-clone"></i>Possible meaning-based duplicate: <strong><?=htmlspecialchars($similarLesson['title'])?></strong> (<?=number_format($similarLesson['similarity']*100,1)?>% similar). Similarity is only a suggestion; related ideas are not merged automatically.</div>
   <div class="flex gap-2 flex-wrap mb-4">
@@ -272,6 +313,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <?php else:?>
       <?php foreach($lessonList as $l):
         $hasTools=$l['tool_count']>0;
+        $lessonIcon=studimateTitleIconClass((string)$l['title']);
         $firstScore=$l['first_score']!==null?(int)$l['first_score']:null;
         $latestScore=$l['latest_score']!==null?(int)$l['latest_score']:null;
         $scoreChange=$firstScore!==null&&$latestScore!==null?$latestScore-$firstScore:0;
@@ -280,7 +322,7 @@ include __DIR__ . '/../includes/sidebar.php';
       <div class="subject-lesson-row">
         <div style="width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;
           background:<?=$hasTools?'var(--success)':'var(--border)'?>;color:<?=$hasTools?'#fff':'var(--text-light)'?>;font-size:0.7rem">
-          <i class="fas fa-<?=$hasTools?'check':'file-alt'?>"></i>
+          <i class="fas <?=$lessonIcon?>"></i>
         </div>
         <div class="subject-lesson-info">
           <div style="font-size:0.86rem;font-weight:600;color:var(--text-dark)"><?=htmlspecialchars($l['title'])?></div>
@@ -310,6 +352,14 @@ include __DIR__ . '/../includes/sidebar.php';
                  class="subject-card-menu-item" aria-label="Edit <?=htmlspecialchars($l['title'],ENT_QUOTES)?>">
                 <i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>
               </a>
+              <form method="POST" onsubmit="return confirm('Archive <?=htmlspecialchars(addslashes($l['title']))?>? You can restore it from History.');">
+                <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
+                <input type="hidden" name="action" value="archive_lesson">
+                <input type="hidden" name="lesson_id" value="<?=(int)$l['id']?>">
+                <button type="submit" class="subject-card-menu-item" aria-label="Archive <?=htmlspecialchars($l['title'],ENT_QUOTES)?>">
+                  <i class="fas fa-box-archive" aria-hidden="true"></i><span>Archive</span>
+                </button>
+              </form>
               <form method="POST" onsubmit="return confirm('Delete <?=htmlspecialchars(addslashes($l['title']))?>? This cannot be undone.')">
                 <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrfToken)?>">
                 <input type="hidden" name="action" value="delete_lesson">

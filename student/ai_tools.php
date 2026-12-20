@@ -15,6 +15,7 @@ require_once __DIR__ . '/../includes/page_layout.php';
 require_once __DIR__ . '/../includes/course_materials.php';
 require_once __DIR__ . '/../includes/lesson_generation_flow.php';
 require_once __DIR__ . '/../config/env.php';
+require_once __DIR__ . '/../includes/user_activity_helpers.php';
 $uid=$_SESSION['user_id'];$base='../';
 $isLessonGenerationPage=basename((string)($_SERVER['SCRIPT_FILENAME']??''))==='generating.php';
 
@@ -44,7 +45,7 @@ if(is_scalar($submittedLessonId)&&(int)$submittedLessonId>0)$selectedLessonIds[]
 $allLessons=$pdo->prepare("
   SELECT l.id,l.title,s.subject_name,s.color,s.subject_code,l.version
   FROM lessons l JOIN subjects s ON l.subject_id=s.id
-  WHERE s.user_id=? ORDER BY s.subject_name,l.title
+  WHERE s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL ORDER BY s.subject_name,l.title
 ");
 $allLessons->execute([$uid]);$lessonList=$allLessons->fetchAll();
 if(!$selectedLessonIds&&$lessonList)$selectedLessonIds[]=(int)$lessonList[0]['id'];
@@ -53,7 +54,7 @@ if(!$selectedLessonIds&&$lessonList)$selectedLessonIds[]=(int)$lessonList[0]['id
 $selectedLessons=[];
 if($selectedLessonIds){
   $placeholders=implode(',',array_fill(0,count($selectedLessonIds),'?'));
-  $lStmt=$pdo->prepare("SELECT l.*,s.subject_name,s.color,s.subject_code,s.id AS subject_id,s.user_id FROM lessons l JOIN subjects s ON l.subject_id=s.id WHERE l.id IN ($placeholders) AND s.user_id=?");
+  $lStmt=$pdo->prepare("SELECT l.*,s.subject_name,s.color,s.subject_code,s.id AS subject_id,s.user_id FROM lessons l JOIN subjects s ON l.subject_id=s.id WHERE l.id IN ($placeholders) AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL");
   $lStmt->execute([...$selectedLessonIds,$uid]);
   $byId=[];
   foreach($lStmt->fetchAll() as $row)$byId[(int)$row['id']]=$row;
@@ -1208,12 +1209,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $materialQuery=$pdo->prepare('SELECT id FROM study_tools WHERE lesson_id=? AND type=? AND source_hash=? AND source_version=? AND generation_key=? LIMIT 1');
             $materialQuery->execute([(int)$pendingLesson['id'],$type,$pending['content_hash'],(int)$pending['source_version'],$pending['generation_key']]);
             $materialId=(int)$materialQuery->fetchColumn();
-            if($materialId>0)courseMaterialRegister($pdo,(int)$pendingLesson['subject_id'],(int)$pendingLesson['id'],$type,[
-              'source_hash'=>(string)$pending['content_hash'],
-              'source_version'=>(int)$pending['source_version'],
-              'generation_key'=>(string)$pending['generation_key'],
-              'language'=>'auto',
-            ],'study_tools',$materialId);
+            if($materialId>0){
+              courseMaterialRegister($pdo,(int)$pendingLesson['subject_id'],(int)$pendingLesson['id'],$type,[
+                'source_hash'=>(string)$pending['content_hash'],
+                'source_version'=>(int)$pending['source_version'],
+                'generation_key'=>(string)$pending['generation_key'],
+                'language'=>'auto',
+              ],'study_tools',$materialId);
+              recordUserActivity($pdo,$uid,'generate','study_tool',$materialId,'Generated and saved '.$type.' for '.$pendingLesson['title']);
+            }
           }
           $pdo->commit();
           foreach(array_keys($pendingToSave) as $type)unset($_SESSION['pending_study_outputs'][$type]);

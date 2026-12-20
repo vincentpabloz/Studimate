@@ -5,14 +5,15 @@ if (!isset($_SESSION['user_id'])) {
     exit('Authentication required.');
 }
 require __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../includes/user_activity_helpers.php';
 
 $query = $pdo->prepare('
     SELECT d.original_filename,d.storage_path,d.file_mime
     FROM documents d
     JOIN subjects s ON s.id=d.subject_id
     LEFT JOIN lessons l ON l.id=d.lesson_id
-    WHERE d.id=? AND d.user_id=? AND s.user_id=d.user_id
-      AND (d.lesson_id IS NULL OR l.subject_id=d.subject_id)
+    WHERE d.id=? AND d.user_id=? AND s.user_id=d.user_id AND s.archived_at IS NULL
+      AND (d.lesson_id IS NULL OR (l.subject_id=d.subject_id AND l.archived_at IS NULL))
 ');
 $query->execute([(int)($_GET['id'] ?? 0), (int)$_SESSION['user_id']]);
 $document = $query->fetch();
@@ -26,6 +27,14 @@ if (!$document || $resolvedFile === false || $rootPrefix === '' || strncasecmp($
 }
 
 $filename = basename((string)$document['original_filename']);
+recordUserActivity(
+    $pdo,
+    (int)$_SESSION['user_id'],
+    'download',
+    'document',
+    (int)($_GET['id'] ?? 0),
+    'Downloaded document: '.$filename
+);
 $fallback = preg_replace('/[^A-Za-z0-9._ -]/', '_', $filename);
 header('Content-Type: ' . $document['file_mime']);
 header('Content-Length: ' . filesize($resolvedFile));

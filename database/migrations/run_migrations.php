@@ -24,6 +24,7 @@ $recommended = [
     'migrate_chunk_material_coverage.php',
     'migrate_study_output_reliability.php',
     'migrate_performance_indexes.php',
+    'migrate_user_history_archive.php',
 ];
 
 $args = array_slice($argv, 1);

@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS subjects (
     color VARCHAR(7) DEFAULT '#5B5FDE',
     icon VARCHAR(10) DEFAULT '📘',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    archived_at DATETIME DEFAULT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -76,6 +77,7 @@ CREATE TABLE IF NOT EXISTS lessons (
     version INT NOT NULL DEFAULT 1,
     topic_group_id INT DEFAULT NULL,
     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    archived_at DATETIME DEFAULT NULL,
     KEY idx_lesson_topic_group (topic_group_id),
     FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE,
     CONSTRAINT fk_lesson_topic_group FOREIGN KEY (topic_group_id) REFERENCES content_topic_groups(id) ON DELETE SET NULL
@@ -326,6 +328,18 @@ CREATE TABLE IF NOT EXISTS activity_log (
     message VARCHAR(255) DEFAULT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_activity_kind (kind, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS user_activity_history (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    action VARCHAR(48) NOT NULL,
+    entity_type VARCHAR(32) NOT NULL,
+    entity_id INT DEFAULT NULL,
+    summary VARCHAR(255) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_user_activity_history (user_id, created_at, id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS evaluations (

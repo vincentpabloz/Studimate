@@ -52,12 +52,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'&&($_POST['action']??'')==='complete_profi
 }
 
 // Stats
-$avgQ=$pdo->prepare("SELECT COALESCE(ROUND(AVG((score/total)*100)),0) FROM quiz_results WHERE user_id=? AND total>0");
+$avgQ=$pdo->prepare("SELECT COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.archived_at IS NULL AND l.archived_at IS NULL");
 $avgQ->execute([$uid]);$avg=$avgQ->fetchColumn();
 
 $dueCount=$pdo->prepare("
   SELECT COUNT(DISTINCT rs.lesson_id)
   FROM review_schedule rs
+  JOIN lessons l ON l.id=rs.lesson_id AND l.archived_at IS NULL
+  JOIN subjects s ON s.id=l.subject_id AND s.archived_at IS NULL
   WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
     AND NOT EXISTS (
       SELECT 1 FROM quiz_results qr
@@ -84,9 +86,9 @@ $subjects=$pdo->prepare("
     COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg_pct,
     MAX(qr.taken_at) as last_activity
   FROM subjects s
-  LEFT JOIN lessons l ON l.subject_id=s.id
+  LEFT JOIN lessons l ON l.subject_id=s.id AND l.archived_at IS NULL
   LEFT JOIN quiz_results qr ON qr.lesson_id=l.id AND qr.user_id=?
-  WHERE s.user_id=?
+  WHERE s.user_id=? AND s.archived_at IS NULL
   GROUP BY s.id ORDER BY s.created_at DESC LIMIT 6
 ");
 $subjects->execute([$uid,$uid]);$subjectList=$subjects->fetchAll();
@@ -97,7 +99,7 @@ $upcoming=$pdo->prepare("
   FROM review_schedule rs
   JOIN lessons l ON rs.lesson_id=l.id
   JOIN subjects s ON l.subject_id=s.id
-  WHERE rs.user_id=?
+  WHERE rs.user_id=? AND l.archived_at IS NULL AND s.archived_at IS NULL
     AND NOT EXISTS (
       SELECT 1 FROM quiz_results qr
       WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
@@ -115,7 +117,7 @@ $recommendationQuery=$pdo->prepare("
   FROM recommendations r
   JOIN lessons l ON l.id=r.lesson_id
   JOIN subjects s ON s.id=l.subject_id
-  WHERE r.user_id=? AND s.user_id=?
+  WHERE r.user_id=? AND s.user_id=? AND l.archived_at IS NULL AND s.archived_at IS NULL
   ORDER BY r.priority DESC,r.created_at DESC
   LIMIT 3
 ");
@@ -132,7 +134,7 @@ if($due>0&&!empty($prefs['notif_reviews'])){
     FROM review_schedule rs
     JOIN lessons l ON l.id=rs.lesson_id
     JOIN subjects s ON l.subject_id=s.id
-    WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
+    WHERE rs.user_id=? AND rs.next_review_date<=CURDATE() AND l.archived_at IS NULL AND s.archived_at IS NULL
       AND NOT EXISTS (
         SELECT 1 FROM quiz_results qr
         WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
@@ -180,7 +182,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <!-- HERO BANNER -->
   <div class="hero-banner mb-6">
     <div class="hero-date"><?=date('l, F j, Y')?></div>
-    <div class="hero-greeting"><?=$greet?>, <?=htmlspecialchars($firstName)?> 👋</div>
+    <div class="hero-greeting"><?=$greet?>, <?=htmlspecialchars($firstName)?></div>
     <div class="hero-sub">
       <?php if($due>0):?><?=$due?> review<?=$due>1?'s':''?> due today &middot; <?php endif;?>
       <?=$upcomingTopics?> upcoming scheduled
@@ -290,13 +292,13 @@ include __DIR__ . '/../includes/sidebar.php';
     </div>
   </div>
   <?php else:?>
+  <div class="dashboard-subjects-scroll">
   <div class="subjects-grid dashboard-subjects-grid mb-6" role="region" aria-label="My subjects">
     <?php
-    $icons=['📘','📗','📕','📙','📓','📔'];
     foreach($subjectList as $i=>$s):
       $pct=(int)$s['avg_pct'];
-      $icon=$s['icon']??$icons[$i%count($icons)];
       $subjectName=$s['subject_name']==='PHOTHOSYSNTEHIS'?'Photosynthesis':(string)$s['subject_name'];
+      $icon=studimateTitleIconClass($subjectName);
       $timeAgo='';
       if($s['last_activity']){
         $diff=time()-strtotime($s['last_activity']);
@@ -306,7 +308,7 @@ include __DIR__ . '/../includes/sidebar.php';
     <a href="lessons.php?subject_id=<?=$s['id']?>" class="subject-card" style="--subject-color:<?=htmlspecialchars($s['color'],ENT_QUOTES)?>">
       <div class="subject-card-body">
         <div class="subject-card-row">
-          <div class="subject-card-icon" aria-hidden="true"><?=$icon?></div>
+          <div class="subject-card-icon" aria-hidden="true"><i class="fas <?=$icon?>"></i></div>
           <div class="dashboard-subject-main">
             <div class="subject-card-code"><?=htmlspecialchars($s['subject_code']??'')?></div>
             <div class="subject-card-name"><?=htmlspecialchars($subjectName)?></div>
@@ -325,6 +327,7 @@ include __DIR__ . '/../includes/sidebar.php';
       </div>
     </a>
     <?php endforeach;?>
+  </div>
   </div>
   <?php endif;?>
 <?php $dashboardSubjects=ob_get_clean();ob_start();?>
@@ -418,7 +421,7 @@ renderModulePageLayout([
 
 <script src="https://unpkg.com/lucide@1.56.0"></script>
 <?php
-$extraJs='lucide.createIcons();';
+$extraJs='lucide.createIcons();(function(){var wrap=document.querySelector(".dashboard-subjects-scroll");var scroller=wrap&&wrap.querySelector(".dashboard-subjects-grid");if(!wrap||!scroller)return;var update=function(){var overflow=scroller.scrollWidth>scroller.clientWidth+2;var atEnd=scroller.scrollLeft+scroller.clientWidth>=scroller.scrollWidth-2;wrap.classList.toggle("is-scrollable",overflow);wrap.classList.toggle("at-end",!overflow||atEnd);};scroller.addEventListener("scroll",update,{passive:true});window.addEventListener("resize",update);requestAnimationFrame(update);})();';
 if($dueList&&empty($_SESSION['due_toast_shown'])){
   $_SESSION['due_toast_shown']=true;
   $toastMsg='You have '.$due.' review'.($due>1?'s':'').' due.';

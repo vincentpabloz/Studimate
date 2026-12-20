@@ -7,6 +7,7 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 require __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../includes/user_activity_helpers.php';
 $uid = (int)$_SESSION['user_id'];
 $input = json_decode(file_get_contents('php://input'), true);
 if (!is_array($input)) {
@@ -34,12 +35,12 @@ require __DIR__ . '/../../includes/quiz_retake.php';
 
 $pdo->beginTransaction();
 $quizSql = "
-    SELECT l.id,st.content
+    SELECT l.id,l.title,s.subject_name,st.content
     FROM lessons l
-    JOIN subjects s ON s.id=l.subject_id AND s.user_id=?
+    JOIN subjects s ON s.id=l.subject_id AND s.user_id=? AND s.archived_at IS NULL
     JOIN study_tools st ON st.lesson_id=l.id AND st.type='quiz'
       AND st.source_version=l.version AND st.source_hash=l.content_hash
-    WHERE l.id=?
+    WHERE l.id=? AND l.archived_at IS NULL
 ";
 $quizParams = [$uid, $lid];
 if ($studyToolId !== false && $studyToolId > 0) {
@@ -115,6 +116,14 @@ $save->execute([
     $completedAt->format('Y-m-d H:i:s'),
     $nextRetakeAt,
 ]);
+recordUserActivity(
+    $pdo,
+    $uid,
+    'quiz',
+    'lesson',
+    $lid,
+    'Completed quiz for '.$savedQuiz['title'].' ('.$savedQuiz['subject_name'].'): '.$score.'/'.$total
+);
 $schedule = $pdo->prepare('
     UPDATE review_schedule
     SET next_review_date=DATE_ADD(CURRENT_DATE, INTERVAL ? DAY),interval_days=?

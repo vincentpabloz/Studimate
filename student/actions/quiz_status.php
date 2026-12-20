@@ -16,7 +16,7 @@ if (!$lessonId || $lessonId < 1) {
     exit;
 }
 $userId = (int)$_SESSION['user_id'];
-$owner = $pdo->prepare('SELECT l.id FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND s.user_id=?');
+$owner = $pdo->prepare('SELECT l.id FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
 $owner->execute([$lessonId, $userId]);
 if (!$owner->fetchColumn()) {
     http_response_code(403);

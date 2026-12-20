@@ -6,29 +6,29 @@ require_once __DIR__ . '/../includes/page_layout.php';
 $uid=$_SESSION['user_id'];$base='../';
  
 // Stats
-$s=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) as total,COUNT(*) as attempts,COALESCE(ROUND(AVG((score/total)*100)),0) as avg FROM quiz_results WHERE user_id=? AND total>0");
-$s->execute([$uid]);$stats=$s->fetch();
+$s=$pdo->prepare("SELECT COUNT(DISTINCT qr.lesson_id) as total,COUNT(*) as attempts,COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND s.user_id=? AND qr.total>0 AND s.archived_at IS NULL AND l.archived_at IS NULL");
+$s->execute([$uid,$uid]);$stats=$s->fetch();
  
-$fcCount=$pdo->prepare("SELECT COUNT(DISTINCT lesson_id) FROM study_tools WHERE type='flashcard' AND lesson_id IN (SELECT id FROM lessons WHERE subject_id IN (SELECT id FROM subjects WHERE user_id=?))");
+$fcCount=$pdo->prepare("SELECT COUNT(DISTINCT st.lesson_id) FROM study_tools st JOIN lessons l ON l.id=st.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE st.type='flashcard' AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL");
 $fcCount->execute([$uid]);$cards=$fcCount->fetchColumn();
  
 // Daily quiz trend last 7 days
-$trend=$pdo->prepare("SELECT DATE(taken_at) as dt,ROUND(AVG((score/total)*100),1) as avg FROM quiz_results WHERE user_id=? AND total>0 AND taken_at>=DATE_SUB(CURDATE(),INTERVAL 7 DAY) GROUP BY DATE(taken_at) ORDER BY dt");
-$trend->execute([$uid]);$trendData=$trend->fetchAll();
+$trend=$pdo->prepare("SELECT DATE(qr.taken_at) as dt,ROUND(AVG((qr.score/qr.total)*100),1) as avg FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND s.user_id=? AND qr.total>0 AND s.archived_at IS NULL AND l.archived_at IS NULL AND qr.taken_at>=DATE_SUB(CURDATE(),INTERVAL 7 DAY) GROUP BY DATE(qr.taken_at) ORDER BY dt");
+$trend->execute([$uid,$uid]);$trendData=$trend->fetchAll();
  
 // Per subject
-$bySub=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,s.color,COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg_pct FROM subjects s LEFT JOIN lessons l ON l.subject_id=s.id LEFT JOIN quiz_results qr ON qr.lesson_id=l.id AND qr.user_id=? WHERE s.user_id=? GROUP BY s.id ORDER BY avg_pct DESC");
+$bySub=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,s.color,COALESCE(ROUND(AVG((qr.score/qr.total)*100)),0) as avg_pct FROM subjects s LEFT JOIN lessons l ON l.subject_id=s.id AND l.archived_at IS NULL LEFT JOIN quiz_results qr ON qr.lesson_id=l.id AND qr.user_id=? WHERE s.user_id=? AND s.archived_at IS NULL GROUP BY s.id ORDER BY avg_pct DESC");
 $bySub->execute([$uid,$uid]);$subStats=$bySub->fetchAll();
 
 // Quiz score breakdowns
-$byLesson=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,l.title,s.color,ROUND(AVG((qr.score/qr.total)*100),1) as avg_pct FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? GROUP BY l.id,l.title,s.id,s.subject_name,s.color ORDER BY avg_pct DESC,l.title ASC");
+$byLesson=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,l.title,s.color,ROUND(AVG((qr.score/qr.total)*100),1) as avg_pct FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL GROUP BY l.id,l.title,s.id,s.subject_name,s.color ORDER BY avg_pct DESC,l.title ASC");
 $byLesson->execute([$uid,$uid]);$lessonStats=$byLesson->fetchAll();
-$quizAttemptsQuery=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,l.title,s.color,ROUND((qr.score/qr.total)*100,1) as score_pct,qr.taken_at FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? ORDER BY qr.taken_at DESC,qr.id DESC");
+$quizAttemptsQuery=$pdo->prepare("SELECT s.id AS subject_id,s.subject_name,l.title,s.color,ROUND((qr.score/qr.total)*100,1) as score_pct,qr.taken_at FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL ORDER BY qr.taken_at DESC,qr.id DESC");
 $quizAttemptsQuery->execute([$uid,$uid]);$quizAttempts=array_reverse($quizAttemptsQuery->fetchAll());
 $quizSubjectOptions=[];
 foreach($lessonStats as $lessonStat)$quizSubjectOptions[(int)$lessonStat['subject_id']]=$lessonStat['subject_name'];
 asort($quizSubjectOptions,SORT_NATURAL|SORT_FLAG_CASE);
-$allQuizAttemptsQuery=$pdo->prepare("SELECT l.id as lesson_id,l.title,s.subject_name,s.color,qr.score,qr.total,qr.taken_at FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? ORDER BY s.subject_name,l.title,qr.taken_at,qr.id");
+$allQuizAttemptsQuery=$pdo->prepare("SELECT l.id as lesson_id,l.title,s.subject_name,s.color,qr.score,qr.total,qr.taken_at FROM quiz_results qr JOIN lessons l ON l.id=qr.lesson_id JOIN subjects s ON s.id=l.subject_id WHERE qr.user_id=? AND qr.total>0 AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL ORDER BY s.subject_name,l.title,qr.taken_at,qr.id");
 $allQuizAttemptsQuery->execute([$uid,$uid]);
 $quizProgressData=[];
 foreach($allQuizAttemptsQuery->fetchAll() as $attempt){
@@ -69,15 +69,15 @@ $scoreChartData=[
 ];
  
 // Weak topics
-$weak=$pdo->prepare("SELECT l.title,s.subject_name,ROUND(AVG((qr.score/qr.total)*100)) as avg_pct FROM quiz_results qr JOIN lessons l ON qr.lesson_id=l.id JOIN subjects s ON l.subject_id=s.id WHERE qr.user_id=? AND qr.total>0 GROUP BY l.id HAVING avg_pct<65 ORDER BY avg_pct ASC LIMIT 3");
+$weak=$pdo->prepare("SELECT l.title,s.subject_name,ROUND(AVG((qr.score/qr.total)*100)) as avg_pct FROM quiz_results qr JOIN lessons l ON qr.lesson_id=l.id JOIN subjects s ON l.subject_id=s.id WHERE qr.user_id=? AND qr.total>0 AND s.archived_at IS NULL AND l.archived_at IS NULL GROUP BY l.id HAVING avg_pct<65 ORDER BY avg_pct ASC LIMIT 3");
 $weak->execute([$uid]);$weakTopics=$weak->fetchAll();
  
 // Microlearning: tracked on its own so quick checks never change quiz scores or the review schedule.
 $microLessons=[];$microChecked=0;$microCorrect=0;
 try{
-  $mu=$pdo->prepare("SELECT l.id,l.title,s.id AS subject_id,s.subject_name,mu.units,mu.count_mode,mu.unit_count FROM micro_units mu JOIN lessons l ON l.id=mu.lesson_id AND l.version=mu.source_version AND l.content_hash=mu.source_hash JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? ORDER BY mu.generated_at DESC,mu.id DESC");
+  $mu=$pdo->prepare("SELECT l.id,l.title,s.id AS subject_id,s.subject_name,mu.units,mu.count_mode,mu.unit_count FROM micro_units mu JOIN lessons l ON l.id=mu.lesson_id AND l.version=mu.source_version AND l.content_hash=mu.source_hash JOIN subjects s ON s.id=l.subject_id WHERE s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL ORDER BY mu.generated_at DESC,mu.id DESC");
   $mu->execute([$uid]);$microRows=$mu->fetchAll();
-  $mp=$pdo->prepare("SELECT mp.lesson_id,mp.count_mode,mp.unit_count,COUNT(*) AS checked,COALESCE(SUM(mp.is_correct),0) AS correct FROM micro_progress mp JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version JOIN subjects s ON s.id=l.subject_id AND s.user_id=? WHERE mp.user_id=? GROUP BY mp.lesson_id,mp.count_mode,mp.unit_count");
+  $mp=$pdo->prepare("SELECT mp.lesson_id,mp.count_mode,mp.unit_count,COUNT(*) AS checked,COALESCE(SUM(mp.is_correct),0) AS correct FROM micro_progress mp JOIN lessons l ON l.id=mp.lesson_id AND l.version=mp.source_version JOIN subjects s ON s.id=l.subject_id AND s.user_id=? WHERE mp.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL GROUP BY mp.lesson_id,mp.count_mode,mp.unit_count");
   $mp->execute([$uid,$uid]);$microProg=[];
   foreach($mp->fetchAll() as $r)$microProg[(int)$r['lesson_id'].':'.$r['count_mode'].':'.(int)$r['unit_count']]=$r;
   $seenMicroLessons=[];
@@ -271,7 +271,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <?php if(!empty($weakTopics)):?>
   <div class="card analytics-panel analytics-panel-weak">
     <div class="card-header">
-      <h3>🔥 Weak Topics</h3>
+      <h3><i class="fas fa-chart-line" aria-hidden="true"></i> Weak Topics</h3>
     </div>
     <div class="card-body">
       <div class="analytics-weak-topics">

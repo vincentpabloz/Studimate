@@ -11,7 +11,7 @@ $stmt=$pdo->prepare("
   FROM review_schedule rs
   JOIN lessons l ON rs.lesson_id=l.id
   JOIN subjects s ON l.subject_id=s.id
-  WHERE rs.user_id=? ORDER BY rs.next_review_date ASC
+  WHERE rs.user_id=? AND l.archived_at IS NULL AND s.archived_at IS NULL ORDER BY rs.next_review_date ASC
 ");
 $stmt->execute([$uid]);$schedules=$stmt->fetchAll();
 

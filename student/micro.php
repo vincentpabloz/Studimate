@@ -38,7 +38,7 @@ if(!is_string($submittedToken)||!hash_equals((string)($_SESSION['csrf_token']??'
   $redirectToStudy($lessonId);
 }
 
-$lessonQuery=$pdo->prepare('SELECT l.*,s.subject_name FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND s.user_id=?');
+$lessonQuery=$pdo->prepare('SELECT l.*,s.subject_name FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL');
 $lessonQuery->execute([$lessonId,$uid]);
 $lesson=$lessonQuery->fetch();
 if(!$lesson){

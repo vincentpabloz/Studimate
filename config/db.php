@@ -47,7 +47,7 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SE
             $_SESSION['password_change_required'] = (int)$activeRow['must_change_password'] === 1;
             $adminOnlyPages = ['admin.php', 'admin_health.php', 'admin_users.php', 'admin_profile.php', 'admin_activity.php', 'admin_trends.php', 'admin_feedback.php', 'admin_content_reuse.php', 'admin_course_progress.php', 'admin_attempt_progress.php', 'admin_lessons.php', 'feedback_api.php'];
             $publicPages = ['logout.php', 'index.php', 'register.php', 'forgot_password.php', 'reset_password.php', 'unsubscribe.php'];
-            $studentPages = ['dashboard.php', 'subjects.php', 'lessons.php', 'study.php', 'ai_tools.php', 'micro.php', 'schedule.php', 'progress.php', 'recommendations.php', 'profile.php', 'settings.php', 'evaluate.php', 'upload_document.php', 'download_document.php', 'save_quiz.php', 'save_micro.php', 'quiz_status.php', 'report_study_item.php'];
+            $studentPages = ['dashboard.php', 'subjects.php', 'lessons.php', 'study.php', 'ai_tools.php', 'micro.php', 'schedule.php', 'progress.php', 'recommendations.php', 'profile.php', 'settings.php', 'history.php', 'evaluate.php', 'upload_document.php', 'download_document.php', 'save_quiz.php', 'save_micro.php', 'quiz_status.php', 'report_study_item.php'];
             $thisPage = basename((string)($_SERVER['PHP_SELF'] ?? ''));
             $scriptName = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
             $inAdminArea = strpos($scriptName, '/admin/') !== false;

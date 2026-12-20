@@ -2,6 +2,7 @@
 require_once dirname(__DIR__) . '/includes/session_bootstrap.php';
 if(!isset($_SESSION['user_id'])){header("Location: ../index.php");exit;}
 require __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../includes/course_helpers.php';
 $uid=$_SESSION['user_id'];$base='../';
 
 // Recommend lessons whose latest quiz score is below target; compare against the first attempt.
@@ -12,7 +13,7 @@ $weak=$pdo->prepare("
     (SELECT COUNT(*) FROM quiz_results WHERE lesson_id=l.id AND user_id=? AND total>0) as quiz_count
   FROM lessons l
   JOIN subjects s ON l.subject_id=s.id
-  WHERE s.user_id=?
+  WHERE s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL
     AND EXISTS (SELECT 1 FROM quiz_results WHERE lesson_id=l.id AND user_id=? AND total>0)
     AND (SELECT score*100/total FROM quiz_results WHERE lesson_id=l.id AND user_id=? AND total>0 ORDER BY taken_at DESC,id DESC LIMIT 1)<75
   ORDER BY latest_pct ASC LIMIT 8
@@ -26,7 +27,7 @@ $overdue=$pdo->prepare("
   FROM review_schedule rs
   JOIN lessons l ON rs.lesson_id=l.id
   JOIN subjects s ON l.subject_id=s.id
-  WHERE rs.user_id=? AND rs.next_review_date<CURDATE()
+  WHERE rs.user_id=? AND rs.next_review_date<CURDATE() AND s.archived_at IS NULL AND l.archived_at IS NULL
   ORDER BY rs.next_review_date ASC LIMIT 5
 ");
 $overdue->execute([$uid]);$overdueList=$overdue->fetchAll();
@@ -46,14 +47,15 @@ include __DIR__ . '/../includes/sidebar.php';
   </div>
   <div class="card mb-6">
     <div class="card-header">
-      <h3>🔴 Overdue - Do These First</h3>
+      <h3><i class="fas fa-circle-exclamation" aria-hidden="true"></i> Overdue - Do These First</h3>
       <span class="badge badge-danger"><?=count($overdueList)?></span>
     </div>
     <div class="card-body" style="padding:8px 18px">
       <?php foreach($overdueList as $r):?>
+      <?php $lessonIcon=studimateTitleIconClass((string)$r['title']);?>
       <div class="lesson-item">
         <div class="lesson-icon" style="background:#FEE2E2;color:var(--danger)">
-          <i class="fas fa-exclamation"></i>
+          <i class="fas <?=$lessonIcon?>"></i>
         </div>
         <div class="lesson-info" style="flex:1">
           <div class="lesson-title"><?=htmlspecialchars($r['title'])?></div>
@@ -71,7 +73,7 @@ include __DIR__ . '/../includes/sidebar.php';
   <!-- NEEDS IMPROVEMENT -->
   <div class="card">
     <div class="card-header">
-      <h3>💡 Needs Improvement</h3>
+      <h3><i class="fas fa-bullseye" aria-hidden="true"></i> Needs Improvement</h3>
       <?php if(!empty($weakList)):?><span class="badge badge-primary"><?=count($weakList)?></span><?php endif;?>
     </div>
     <div class="card-body" style="padding:8px 18px">
@@ -91,10 +93,11 @@ include __DIR__ . '/../includes/sidebar.php';
         $c=$pct<40?'var(--danger)':($pct<60?'var(--warning)':'var(--primary)');
         $pri=$pct<40?'Urgent':($pct<60?'High':'Medium');
         $bc=$pct<40?'badge-danger':($pct<60?'badge-warning':'badge-primary');
+        $lessonIcon=studimateTitleIconClass((string)$r['title']);
       ?>
       <div class="lesson-item recommendation-lesson-item">
         <div class="lesson-icon" style="background:<?=$c?>22;color:<?=$c?>">
-          <i class="fas fa-chart-line"></i>
+          <i class="fas <?=$lessonIcon?>"></i>
         </div>
         <div class="lesson-info" style="flex:1">
           <div class="lesson-title"><?=htmlspecialchars($r['title'])?></div>

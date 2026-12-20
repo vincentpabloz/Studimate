@@ -10,6 +10,7 @@ require __DIR__ . '/../includes/study_helpers.php';
 require_once __DIR__ . '/../includes/micro_helpers.php';
 require __DIR__ . '/../includes/quiz_retake.php';
 require_once __DIR__ . '/../includes/page_layout.php';
+require_once __DIR__ . '/../includes/user_activity_helpers.php';
 
 $uid = (int)$_SESSION['user_id'];
 $lessonId = (int)($_GET['lesson_id'] ?? 0);
@@ -17,7 +18,7 @@ $lessonQuery = $pdo->prepare('
   SELECT l.id,l.title,l.raw_text,l.version,l.content_hash,s.id AS subject_id,s.subject_name,s.color
   FROM lessons l
   JOIN subjects s ON s.id=l.subject_id
-  WHERE l.id=? AND s.user_id=?
+  WHERE l.id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL
 ');
 $lessonQuery->execute([$lessonId, $uid]);
 $lesson = $lessonQuery->fetch();
@@ -55,6 +56,7 @@ $activeTab = $_GET['tab'] ?? 'file';
 if (!is_string($activeTab) || !isset($tabs[$activeTab])) {
     $activeTab = 'file';
 }
+recordUserActivity($pdo,$uid,'study','lesson',$lessonId,'Opened '.$tabs[$activeTab].' for lesson: '.$lesson['title']);
 $csrfToken = $_SESSION['csrf_token'] ?? bin2hex(random_bytes(32));
 $_SESSION['csrf_token'] = $csrfToken;
 $loadMicrolearning=$activeTab==='microlearning'||isset($_GET['open']);
@@ -313,7 +315,6 @@ include __DIR__ . '/../includes/sidebar.php';
   </section>
   <button type="button" class="btn btn-primary study-back-to-top" id="studyBackToTop" aria-label="Back to top" title="Back to top" hidden>
     <i class="fas fa-arrow-up" aria-hidden="true"></i>
-    <span>Back to top</span>
   </button>
 <?php
 $studyContent=ob_get_clean();

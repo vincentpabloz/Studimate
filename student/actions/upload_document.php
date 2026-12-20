@@ -10,6 +10,7 @@ require __DIR__ . '/../../includes/document_extractor.php';
 require __DIR__ . '/../../includes/embedding_helpers.php';
 require_once __DIR__ . '/../../includes/lesson_generation_flow.php';
 require_once __DIR__ . '/../../includes/content_reuse_helpers.php';
+require_once __DIR__ . '/../../includes/user_activity_helpers.php';
 
 $uid = (int)$_SESSION['user_id'];
 $subjectId = (int)($_POST['subject_id'] ?? 0);
@@ -32,9 +33,10 @@ if ($saveAndGenerate && !$generationTypes) {
     uploadError('Choose at least one study output to generate.', $subjectId);
 }
 
-$subjectQuery = $pdo->prepare('SELECT id FROM subjects WHERE id=? AND user_id=?');
+$subjectQuery = $pdo->prepare('SELECT id,subject_name FROM subjects WHERE id=? AND user_id=? AND archived_at IS NULL');
 $subjectQuery->execute([$subjectId, $uid]);
-if (!$subjectQuery->fetch()) {
+ $subject = $subjectQuery->fetch();
+if (!$subject) {
     http_response_code(404);
     exit('Subject not found.');
 }
@@ -147,7 +149,7 @@ try {
         }
     }
 
-    $duplicate = $pdo->prepare('SELECT l.id,l.title FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.subject_id=? AND s.user_id=? AND l.normalized_content_hash=? ORDER BY l.id LIMIT 1');
+    $duplicate = $pdo->prepare('SELECT l.id,l.title FROM lessons l JOIN subjects s ON s.id=l.subject_id WHERE l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL AND l.normalized_content_hash=? ORDER BY l.id LIMIT 1');
     $duplicateContentHash = $typedText !== '' ? $lessonSourceHashes['normalized_content_hash'] : $documentContentHash;
     $duplicate->execute([$subjectId, $uid, $duplicateContentHash]);
     $existingLesson = $duplicate->fetch() ?: null;
@@ -166,7 +168,7 @@ try {
     $newKnowledge = $partition['chunks'];
     $novelText = $partition['novel_content'];
     if ($lessonId === null && $novelText === '' && !empty($newKnowledge)) {
-        $knownLesson = $pdo->prepare('(SELECT l.id,l.title FROM lesson_chunks lc JOIN lessons l ON l.id=lc.lesson_id JOIN subjects s ON s.id=l.subject_id JOIN knowledge_chunks kc ON kc.id=lc.knowledge_chunk_id WHERE l.subject_id=? AND s.user_id=? AND kc.content_hash=? ORDER BY lc.id LIMIT 1) UNION ALL (SELECT l.id,l.title FROM document_chunks dc JOIN documents d ON d.id=dc.document_id JOIN lessons l ON l.id=d.lesson_id JOIN knowledge_chunks kc ON kc.id=dc.knowledge_chunk_id WHERE d.subject_id=? AND d.user_id=? AND kc.content_hash=? ORDER BY dc.id LIMIT 1) LIMIT 1');
+        $knownLesson = $pdo->prepare('(SELECT l.id,l.title FROM lesson_chunks lc JOIN lessons l ON l.id=lc.lesson_id JOIN subjects s ON s.id=l.subject_id JOIN knowledge_chunks kc ON kc.id=lc.knowledge_chunk_id WHERE l.subject_id=? AND s.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL AND kc.content_hash=? ORDER BY lc.id LIMIT 1) UNION ALL (SELECT l.id,l.title FROM document_chunks dc JOIN documents d ON d.id=dc.document_id JOIN lessons l ON l.id=d.lesson_id JOIN subjects s ON s.id=l.subject_id JOIN knowledge_chunks kc ON kc.id=dc.knowledge_chunk_id WHERE d.subject_id=? AND d.user_id=? AND s.archived_at IS NULL AND l.archived_at IS NULL AND kc.content_hash=? ORDER BY dc.id LIMIT 1) LIMIT 1');
         $knownLesson->execute([$subjectId, $uid, $newKnowledge[0]['hash'], $subjectId, $uid, $newKnowledge[0]['hash']]);
         $existingLesson = $knownLesson->fetch() ?: null;
         if ($existingLesson) {
@@ -184,7 +186,7 @@ try {
         }
         $baseTitle = $title;
         $suffix = 2;
-        $titleCheck = $pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=?');
+        $titleCheck = $pdo->prepare('SELECT id FROM lessons WHERE subject_id=? AND title=? AND archived_at IS NULL');
         while (true) {
             $titleCheck->execute([$subjectId, $title]);
             if (!$titleCheck->fetch()) {
@@ -197,11 +199,13 @@ try {
         $insertLesson->execute([$subjectId, $title, $lessonText, $lessonHashes['content_hash'], $lessonHashes['normalized_content_hash']]);
         $lessonId = (int)$pdo->lastInsertId();
         $newLessonCreated = true;
+        recordUserActivity($pdo,$uid,'create','lesson',$lessonId,'Added lesson: '.$title.' ('.$subject['subject_name'].')');
     }
 
     $insertDocument = $pdo->prepare('INSERT INTO documents (user_id,subject_id,lesson_id,original_filename,storage_path,file_type,file_mime,file_hash,extracted_content_hash) VALUES (?,?,?,?,?,?,?,?,?)');
     $insertDocument->execute([$uid, $subjectId, $lessonId, $originalName, $storedPath, $extension, $mime, hash_file('sha256', $storedPath), $documentContentHash]);
     $documentId = (int)$pdo->lastInsertId();
+    recordUserActivity($pdo,$uid,'upload','document',$documentId,'Uploaded '.$originalName.' to '.$subject['subject_name']);
 
     $insertKnowledge = $pdo->prepare('INSERT IGNORE INTO knowledge_chunks (user_id,content_hash,content) VALUES (?,?,?)');
     $findKnowledge = $pdo->prepare('SELECT id FROM knowledge_chunks WHERE user_id=? AND content_hash=?');

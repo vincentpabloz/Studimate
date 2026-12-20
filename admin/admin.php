@@ -34,7 +34,7 @@ include __DIR__ . '/../includes/admin_sidebar.php';
 <div class="page-body">
   <!-- GREETING BANNER -->
   <div class="hero-banner hero-banner-compact mb-6">
-    <div class="hero-greeting"><?=$greet?>, Admin 👋</div>
+    <div class="hero-greeting"><?=$greet?>, Admin</div>
   </div>
 
   <?php if($failedChecks):?>

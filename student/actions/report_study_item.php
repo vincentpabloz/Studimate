@@ -17,6 +17,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require __DIR__ . '/../../config/db.php';
+require_once __DIR__ . '/../../includes/user_activity_helpers.php';
 require __DIR__ . '/../../includes/study_helpers.php';
 
 $input = json_decode(file_get_contents('php://input'), true);
@@ -38,12 +39,12 @@ if ($csrfToken === '' || !hash_equals($csrfToken, (string)($input['csrf_token'] 
 $query = $pdo->prepare("
     SELECT st.content
     FROM lessons l
-    JOIN subjects s ON s.id=l.subject_id AND s.user_id=?
+    JOIN subjects s ON s.id=l.subject_id AND s.user_id=? AND s.archived_at IS NULL
     JOIN study_tools st ON st.lesson_id=l.id
       AND st.type=?
       AND st.source_version=l.version
       AND st.source_hash=l.content_hash
-    WHERE l.id=? AND st.id=?
+    WHERE l.id=? AND l.archived_at IS NULL AND st.id=?
     LIMIT 1
 ");
 $query->execute([(int)$_SESSION['user_id'], $toolType, $lessonId, $studyToolId]);
@@ -63,6 +64,14 @@ $save = $pdo->prepare('
 ');
 try {
     $save->execute([(int)$_SESSION['user_id'], $lessonId, $toolType, $itemIndex]);
+    recordUserActivity(
+        $pdo,
+        (int)$_SESSION['user_id'],
+        'report',
+        'study_tool',
+        $studyToolId,
+        'Reported '.$toolType.' item '.$itemIndex
+    );
 } catch (PDOException $error) {
     error_log('Could not save study-item report: ' . $error->getMessage());
     studyReportResponse(500, ['error' => 'Could not save your report right now.']);

@@ -8,12 +8,14 @@ $_notifCount = 0;
 $_notifItems = [];
 $_sidebarSubjects = [];
 if(isset($pdo,$_SESSION['user_id'])){
-  $sidebarSubjectQuery=$pdo->prepare('SELECT id,subject_name,color FROM subjects WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 5');
+  $sidebarSubjectQuery=$pdo->prepare('SELECT id,subject_name,color FROM subjects WHERE user_id=? AND archived_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 5');
   $sidebarSubjectQuery->execute([$_SESSION['user_id']]);
   $_sidebarSubjects=$sidebarSubjectQuery->fetchAll();
   $nc=$pdo->prepare("
     SELECT COUNT(DISTINCT rs.lesson_id)
     FROM review_schedule rs
+    JOIN lessons l ON l.id=rs.lesson_id AND l.archived_at IS NULL
+    JOIN subjects s ON s.id=l.subject_id AND s.archived_at IS NULL
     WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
       AND NOT EXISTS (
         SELECT 1 FROM quiz_results qr
@@ -36,6 +38,7 @@ if(isset($pdo,$_SESSION['user_id'])){
       JOIN lessons l ON l.id=rs.lesson_id
       JOIN subjects s ON s.id=l.subject_id
       WHERE rs.user_id=? AND rs.next_review_date<=CURDATE()
+        AND l.archived_at IS NULL AND s.archived_at IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM quiz_results qr
           WHERE qr.user_id=rs.user_id AND qr.lesson_id=rs.lesson_id
@@ -119,6 +122,9 @@ if(isset($pdo,$_SESSION['user_id'])){
     <div class="sidebar-utility-links" aria-label="More options">
       <a href="<?=$base??''?>student/settings.php" class="<?=isActive('settings.php')?>"<?=isActive('settings.php')==='active'?' aria-current="page"':''?>>
         <i class="fas fa-cog" aria-hidden="true"></i> Settings
+      </a>
+      <a href="<?=$base??''?>student/history.php" class="<?=isActive('history.php')?>"<?=isActive('history.php')==='active'?' aria-current="page"':''?>>
+        <i class="fas fa-clock-rotate-left" aria-hidden="true"></i> History
       </a>
       <button type="button" data-feedback-open aria-haspopup="dialog" aria-controls="feedbackFormDialog">
         <i class="far fa-comment-alt" aria-hidden="true"></i> Feedback
